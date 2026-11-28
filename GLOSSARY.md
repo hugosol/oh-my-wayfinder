@@ -64,7 +64,7 @@ An additional, history-based assessment of one execution attempt, independent of
 _Avoid_: review, acceptance verification
 
 **Workflow settled**:
-Every dispatched execution attempt and its retrospective has reached a known outcome, including failures or undelivered retrospectives. Settlement does not mean every ticket passed acceptance.
+Every dispatched execution attempt and its retrospective has reached a known outcome, including failures, intentionally skipped retrospectives, or undelivered retrospectives. Settlement does not mean every ticket passed acceptance.
 
 **Workflow pausing**:
 New implementation attempts are no longer admitted, while already-started attempts, their retrospectives, their ticket integrations, and background ticket cleanup are allowed to reach known outcomes.

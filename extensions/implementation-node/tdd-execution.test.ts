@@ -26,6 +26,33 @@ function identify(execution: SingleResult) {
 		session_file: `/sessions/${execution.id}.jsonl`, execution_cwd: "/execution" });
 }
 
+test("disabled retros preserve successful and failed execution records without invoking retro ports", async () => {
+	const workspace = await root();
+	const calls: string[] = [];
+	const workflow = new TddWorkFlow("feature", workspace, "parent", "Main", null, new Set(["a.md"]), {
+		async identify(execution) { calls.push("identify"); return identify(execution); },
+		async analyze(_record, execution) { calls.push("analyze"); return execution; },
+		warn(message) { calls.push(message); },
+	}, { retroEnabled: false });
+	await workflow.begin("success", "a.md");
+	await workflow.settle("success", result("success"));
+	await workflow.waitForRetro("success");
+	await workflow.begin("failure", "a.md");
+	await workflow.settle("failure", undefined, "transport failed");
+	await workflow.finish();
+	expect(calls).toEqual([]);
+	expect(workflow.records.map(record => record.tdd_status)).toEqual(["completed", "failed"]);
+	expect(workflow.records.map(record => record.retro_status)).toEqual(["skipped", "skipped"]);
+	const published = await workflow.publish(path.join(workspace, "published"));
+	for (const file of published) {
+		const record = JSON.parse(await fs.readFile(file, "utf8"));
+		expect(record.retro_status).toBe("skipped");
+		expect(record.retro_error).toBeUndefined();
+		expect(record.retro_document).toBeUndefined();
+	}
+	expect(published).toHaveLength(2);
+});
+
 // Controlled completion gates exercise ordering, not elapsed-time assumptions.
 test("retry and next-ticket TDD proceed while every previous retro remains pending; final drain waits for all", async () => {
 	const workspace = await root();

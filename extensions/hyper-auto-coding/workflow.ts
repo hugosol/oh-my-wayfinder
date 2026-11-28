@@ -162,6 +162,7 @@ export class HyperWorkflow {
 		sessionId: string,
 		agentId: string,
 		sessionFile: string | null,
+		retroEnabled = true,
 	): Promise<HyperWorkflow> {
 		const repositories = await loadRepositories(slug, git);
 		const baseline = await git.commitTickets();
@@ -177,6 +178,7 @@ export class HyperWorkflow {
 		const names = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".md")).map((entry) => entry.name);
 		const retro = new TddWorkFlow(slug, git.root, sessionId, agentId, sessionFile, new Set(names), host.retro, {
 			maxConcurrent: maxParallelTickets,
+			retroEnabled,
 			storageRoot: path.join(temporaryDir, "retro"),
 		});
 		const workflow = new HyperWorkflow(
@@ -199,6 +201,7 @@ export class HyperWorkflow {
 		sessionId: string,
 		agentId: string,
 		sessionFile: string | null,
+		retroEnabled = true,
 	): Promise<HyperWorkflow> {
 		const state = await readCheckpoint(checkpoint);
 		if (state.ownerSessionId !== sessionId || state.ownerAgentId !== agentId) {
@@ -220,6 +223,7 @@ export class HyperWorkflow {
 		const retro = new TddWorkFlow(state.slug, state.root, sessionId, agentId, sessionFile,
 			new Set(state.retro.tickets), host.retro, {
 				maxConcurrent: state.maxParallelTickets,
+				retroEnabled,
 				storageRoot: path.join(state.temporaryDir, "retro"),
 			});
 		retro.restore(state.retro.records);
@@ -260,12 +264,16 @@ export class HyperWorkflow {
 	}
 
 	get progress(): TicketProgress {
-		let integrated = 0;
-		for (const ticket of this.tickets.values()) if (ticket.status === "integrated") integrated++;
+		let integrated = 0, failed = 0;
+		for (const ticket of this.tickets.values()) {
+			if (ticket.status === "integrated") integrated++;
+			else if (ticket.status === "failed") failed++;
+		}
 		return {
 			total: this.tickets.size,
 			executed: this.retro.progress.executed,
 			integrated,
+			failed,
 			mode: this.#finished ? "finished" : this.#pausing ? "pausing" : this.#paused ? "paused" : "running",
 		};
 	}
@@ -478,7 +486,7 @@ export class HyperWorkflow {
 		return ticket;
 	}
 	#ready(ticket: TicketState): boolean {
-		return ticket.status === "ready" && ticket.blockedBy.every((name) => !!this.#ticket(name).integration?.snapshot.merged);
+		return (ticket.status === "ready" || (ticket.status === "failed" && !ticket.integration)) && ticket.blockedBy.every((name) => !!this.#ticket(name).integration?.snapshot.merged);
 	}
 	#repositorySnapshots(): Record<string, { root: string; branch: string; baseline: string }> {
 		return Object.fromEntries([...this.repositories].map(([id, git]) => [id, { root: git.root, branch: git.branch, baseline: this.baselines[id] }]));
@@ -543,7 +551,7 @@ export class HyperWorkflow {
 					failure = error instanceof Error ? error.message : String(error);
 					attempt.error = failure;
 					ticket.error = failure;
-					ticket.status = "ready";
+					ticket.status = "failed";
 					await this.#saveError("implement", id, failure);
 				} finally {
 					await this.retro.settle(id, result, failure);
@@ -605,6 +613,7 @@ export class HyperWorkflow {
 			this.#running.has(ticket.ticket) || this.#integrating.has(ticket.ticket))
 			throw new Error("只能重试实现已成功、集成失败的票据；TDD 失败请使用 dispatch。");
 		this.#startIntegration(ticket, ticket.error ?? "上次集成未完成");
+		this.#notifyProgress();
 	}
 
 	#startIntegration(ticket: TicketState, previousError?: string): void {
@@ -621,6 +630,7 @@ export class HyperWorkflow {
 		}).catch(async (error) => {
 			ticket.status = "failed";
 			ticket.error = error instanceof Error ? error.message : String(error);
+			this.#notifyProgress();
 			await this.#saveError("integrate", randomUUID(), ticket.error);
 		}).finally(() => {
 			this.#integrating.delete(ticket.ticket);

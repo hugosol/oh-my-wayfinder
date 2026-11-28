@@ -42,11 +42,14 @@ The concurrency limit shares `extensions/spec-to-code/config.json` with Jev and 
 ```json
 {
   "jev": { "enabled": false },
+  "retro": { "enabled": true },
   "hyperAutoCoding": { "maxParallelTickets": 4 }
 }
 ```
 
 `maxParallelTickets` is a positive integer, defaulting to 4. It limits simultaneous ticket implementations, not integration children or retros. Reload after changing configuration. `/spec-to-code` remains serial.
+
+`retro.enabled` defaults to `true` and controls only `/hyper-auto-coding`. Set it to `false` and reload to skip retrospectives for new execution attempts, including attempts started after restoring a paused workflow. Execution records remain available with `retro_status: "skipped"`; no retrospective session is started or awaited. Existing retrospective records are unchanged. Serial `/spec-to-code` still runs retrospectives.
 
 ## Execution
 
@@ -106,13 +109,13 @@ When final, cross-ticket, or cross-repository acceptance is useful, `/to-tickets
 
 Dependencies release after a blocking ticket's first successful merge in every listed repository, while its integration tests and repairs may still be running. An acceptance ticket can therefore run against an earlier tree; later clean merges do not trigger another acceptance pass. This is an accepted tradeoff for parallel development, not a hidden delivery gate.
 
-## Above-input dual-layer progress
+## Above-input ticket progress
 
-The widget appears only after a command passes startup checks and starts a workflow; ordinary conversations have no widget. Phase 1 shows ticket preparation. Phase 2 uses one layered bar: solid `█` cells represent successful integration, while shaded `░` cells beyond that portion represent ended TDD work not yet integrated; `·` marks the remainder. No blank row is added below the widget. Separate `TDD ended ended/total` and `integrated integrated/total` counts share the same denominator.
+The widget appears only after a command passes startup checks and starts a workflow; ordinary conversations have no widget. Phase 1 shows ticket preparation. Phase 2 uses one layered bar: solid `█` cells represent successful integration, while shaded `░` cells beyond that portion represent ended TDD work not yet integrated; `·` marks the remainder. Tickets currently in `failed` use red shaded `░` cells instead of the ordinary TDD shade. Both implementation and integration failures enter this state; implementation failures remain eligible for `dispatch`, while integration failures require `retry_integration`. Retrospective failures do not change ticket state or color. Retrying updates the color to the current state. The bar retains its 24-cell width and floor-based length calculation. No blank row is added below the widget. Separate `TDD ended ended/total` and `integrated integrated/total` counts share the same denominator.
 
 The total counts distinct published implementation tickets, including optional acceptance tickets published as ordinary implementation tickets. Execution counts use each ticket's latest TDD attempt, including successful and failed endings, without waiting for retro. A retry retracts that ticket's execution count until it ends and never increases the total. Solid progress requires `integrated`; the first merge is insufficient. Background changes refresh the widget without waiting for another main-agent tool call.
 
-Pausing retains the bar and labels its state. Reopening the original session restores its display; `resume` recomputes live progress from the existing pause checkpoint. New-session takeover and arbitrary crash recovery are not supported; a display snapshot is not an execution checkpoint. Final progress remains until another workflow starts or the session switches. Full progress does not skip retrospectives or other existing finish requirements. Interactive terminals render above the input; RPC presentation is client-dependent.
+Pausing retains the bar and labels its state. Reopening the original session restores its display; `resume` recomputes live progress from the existing pause checkpoint. New-session takeover and arbitrary crash recovery are not supported; a display snapshot is not an execution checkpoint. Final progress remains until another workflow starts or the session switches. Full progress does not skip enabled retrospectives or other existing finish requirements. Interactive terminals render above the input; RPC presentation is client-dependent.
 
 ## Retrospectives and report commits
 

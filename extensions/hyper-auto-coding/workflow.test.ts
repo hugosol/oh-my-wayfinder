@@ -120,6 +120,7 @@ function gate() {
 
 async function fixture(options: {
 	cap?: number;
+	retroEnabled?: boolean;
 	implementationGate?: Promise<void>;
 	retroGate?: Promise<void>;
 	retroWork?: (ticket: string) => Promise<void>;
@@ -185,7 +186,7 @@ async function fixture(options: {
 			warn(message) { retroWarnings.push(message); },
 		},
 	};
-	const workflow = await HyperWorkflow.create("feature", backend, host, options.cap ?? 2, "parent", "Main", null);
+	const workflow = await HyperWorkflow.create("feature", backend, host, options.cap ?? 2, "parent", "Main", null, options.retroEnabled);
 	workflows.push(workflow);
 	await workflow.execute({ action: "plan", plan: [
 		{ ticket: "a.md", blockedBy: [] }, { ticket: "b.md", blockedBy: [] }, { ticket: "c.md", blockedBy: ["a.md"] },
@@ -246,7 +247,7 @@ test("implementation slots are bounded; first merge releases dependencies while 
 	while ((await status(workflow)).active.length) await workflow.execute({ action: "collect" });
 	const state = await status(workflow);
 	expect(ticketSnapshot(state, "a.md").status).toBe("integrating");
-	expect(workflow.progress).toEqual({ total: 3, executed: 2, integrated: 0, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 3, executed: 2, integrated: 0, failed: 0, mode: "running" });
 	expect(state.ready).toContain("c.md");
 	expect(await fs.readFile(path.join(root, "a.txt"), "utf8")).toBe("delivered a\n");
 	await workflow.execute({ action: "dispatch", tickets: ["c.md"] });
@@ -254,7 +255,7 @@ test("implementation slots are bounded; first merge releases dependencies while 
 	expect(await git(c.cwd, "show", "HEAD:a.txt")).toBe("delivered a");
 	integrating.release();
 	await drain(workflow);
-	expect(workflow.progress).toEqual({ total: 3, executed: 3, integrated: 3, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 3, executed: 3, integrated: 3, failed: 0, mode: "running" });
 });
 
 async function collectBeforeNextTurn(collection: Promise<object>): Promise<StatusSnapshot> {
@@ -357,6 +358,22 @@ test("concurrent collect requests share progress without blocking dispatch", asy
 	}
 });
 
+test("disabled retros stay skipped across pause and restore while tickets integrate", async () => {
+	const { workflow, host, retroIds } = await fixture({ retroEnabled: false });
+	await complete(workflow, "a.md");
+	expect(workflow.retro.records[0].retro_status).toBe("skipped");
+	expect(workflow.progress).toMatchObject({ integrated: 1, failed: 0 });
+	const paused = await workflow.pause() as unknown as { checkpoint: string };
+	const restored = await HyperWorkflow.restore(paused.checkpoint, host, "parent", "Main", null, false);
+	workflows.push(restored);
+	await restored.resume();
+	await complete(restored, "b.md");
+	await complete(restored, "c.md");
+	expect(restored.retro.records.map(record => record.retro_status)).toEqual(["skipped", "skipped", "skipped"]);
+	expect(retroIds).toEqual([]);
+	expect(restored.progress).toMatchObject({ total: 3, integrated: 3, failed: 0 });
+});
+
 test("failed implementation retries reuse the original branch and worktree without main-agent acceptance", async () => {
 	let fail = true;
 	const retry = gate();
@@ -369,15 +386,15 @@ test("failed implementation retries reuse the original branch and worktree witho
 	await workflow.execute({ action: "dispatch", tickets: ["a.md"] });
 	await drain(workflow);
 	const first = ticketSnapshot(await status(workflow), "a.md");
-	expect(first.status).toBe("ready");
+	expect(first.status).toBe("failed");
 	expect(first.merged).toBeUndefined();
-	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 0, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 0, failed: 1, mode: "running" });
 	fail = false;
 	await workflow.execute({ action: "dispatch", tickets: ["a.md"] });
 	expect(workflow.progress.executed).toBe(0);
 	retry.release();
 	await drain(workflow);
-	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 1, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 1, failed: 0, mode: "running" });
 	expect(snapshots.map((progress) => progress.executed)).toEqual([0, 1, 0, 1, 1]);
 	expect(snapshots.at(-1)?.integrated).toBe(1);
 	unsubscribe();
@@ -412,6 +429,7 @@ test("failed integrations can retry repeatedly in the original tree without repe
 	await workflow.retro.drain();
 	const failed = ticketSnapshot(await status(workflow), "a.md");
 	expect(failed).toMatchObject({ status: "failed", merged: true, reportSuccessful: true });
+	expect(workflow.progress.failed).toBe(1);
 	expect(Object.keys(failed.mergedHeads!)).toEqual(["coordinator"]);
 	const originalTree = failed.worktrees!.coordinator;
 	const originalReport = await fs.readFile(failed.report!, "utf8");
@@ -428,6 +446,7 @@ test("failed integrations can retry repeatedly in the original tree without repe
 
 	await workflow.execute({ action: "retry_integration", tickets: ["a.md"] });
 	await repairEntered.promise;
+	expect(workflow.progress.failed).toBe(0);
 	expect(ticketSnapshot(await status(workflow), "a.md").status).toBe("integrating");
 	await expect(workflow.execute({ action: "retry_integration", tickets: ["a.md"] })).rejects.toThrow();
 	repairing.release();
@@ -466,7 +485,7 @@ test("integration retry rejects ready tickets, failed TDD, multiple tickets and 
 	implementationFails = true;
 	await workflow.execute({ action: "dispatch", tickets: ["b.md"] });
 	await drain(workflow);
-	expect(ticketSnapshot(await status(workflow), "b.md")).toMatchObject({ status: "ready", error: "implementation transport failed" });
+	expect(ticketSnapshot(await status(workflow), "b.md")).toMatchObject({ status: "failed", error: "implementation transport failed" });
 	await expect(workflow.execute({ action: "retry_integration", tickets: ["b.md"] })).rejects.toThrow();
 	for (const tickets of [[], ["a.md", "b.md"], ["a.md", "a.md"]])
 		await expect(workflow.execute({ action: "retry_integration", tickets })).rejects.toThrow();
@@ -997,14 +1016,14 @@ test("a restored pause keeps dependency evidence, the ledger and remaining sched
 	const paused = await workflow.pause() as StatusSnapshot;
 	expect(pauseModes).toEqual(["pausing", "paused"]);
 	unsubscribePause();
-	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 1, mode: "paused" });
+	expect(workflow.progress).toEqual({ total: 3, executed: 1, integrated: 1, failed: 0, mode: "paused" });
 	expect(paused.mode).toBe("paused");
 	expect(HyperWorkflow.checkpointPath("parent")).toBe(paused.checkpoint);
 	const restored = await HyperWorkflow.restore(paused.checkpoint, host, "parent", "Main", null);
 	workflows.push(restored);
 	expect(restored.paused).toBe(true);
 	expect(restored.finished).toBe(false);
-	expect(restored.progress).toEqual({ total: 3, executed: 1, integrated: 1, mode: "paused" });
+	expect(restored.progress).toEqual({ total: 3, executed: 1, integrated: 1, failed: 0, mode: "paused" });
 	const restoredProgress: TicketProgress[] = [];
 	const unsubscribeRestored = restored.subscribeProgress(() => restoredProgress.push(restored.progress));
 	expect(restoredProgress).toEqual([]);
@@ -1025,7 +1044,7 @@ test("a restored pause keeps dependency evidence, the ledger and remaining sched
 	expect(await fs.stat(restored.temporaryDir).then((stat) => stat.isDirectory())).toBe(true);
 	await restored.resume();
 	expect(restored.paused).toBe(false);
-	expect(restoredProgress).toEqual([{ total: 3, executed: 1, integrated: 1, mode: "running" }]);
+	expect(restoredProgress).toEqual([{ total: 3, executed: 1, integrated: 1, failed: 0, mode: "running" }]);
 	expect(await fs.stat(paused.checkpoint).catch(() => null)).toBeNull();
 	// The next collect is served from the restored state without waiting for work.
 	const immediate = await collectBeforeNextTurn(restored.execute({ action: "collect" })) as StatusSnapshot;
@@ -1035,7 +1054,7 @@ test("a restored pause keeps dependency evidence, the ledger and remaining sched
 	await complete(restored, "c.md");
 	await complete(restored, "b.md");
 	const summary = await restored.execute({ action: "finish" }) as unknown as FinishSummary;
-	expect(restored.progress).toEqual({ total: 3, executed: 3, integrated: 3, mode: "finished" });
+	expect(restored.progress).toEqual({ total: 3, executed: 3, integrated: 3, failed: 0, mode: "finished" });
 	expect(restoredProgress.at(-1)).toEqual(restored.progress);
 	unsubscribeRestored();
 	expect(summary.warnings).toEqual([]);
