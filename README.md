@@ -159,4 +159,4 @@ Built on [mattpocock/skills](https://github.com/mattpocock/skills). Thank you to
 
 ## License
 
-MIT; see [LICENSE](./LICENSE). The upstream copyright notice is preserved: *Copyright (c) 2026 Matt Pocock*. This does not grant a license for the separately sourced `expert-translate` dependency, whose source has no license grant at the recorded revision; see the [dependency licensing notes](docs/maintenance.md#scenario-dependency-collections).
+MIT; see [LICENSE](./LICENSE). The upstream copyright notice is preserved: *Copyright (c) 2026 Matt Pocock*.
