@@ -148,12 +148,12 @@ test("failed implementation retries retain both trees and progress counts comple
 	await workflow.execute({ action: "dispatch", tickets: ["a.md"] });
 	await drain(workflow);
 	const trees = (workflow.status() as MultiStatus).tickets[0].worktrees;
-	expect(workflow.progress).toEqual({ total: 2, executed: 1, integrated: 0, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 2, executed: 1, integrated: 0, failed: 1, mode: "running" });
 	fail = false;
 	await workflow.execute({ action: "dispatch", tickets: ["a.md"] });
 	await drain(workflow);
 	expect((workflow.status() as MultiStatus).tickets[0].worktrees).toEqual(trees);
-	expect(workflow.progress).toEqual({ total: 2, executed: 1, integrated: 1, mode: "running" });
+	expect(workflow.progress).toEqual({ total: 2, executed: 1, integrated: 1, failed: 0, mode: "running" });
 });
 
 test("partial first merges block dependencies while one integration agent resolves original backend tree", async () => {

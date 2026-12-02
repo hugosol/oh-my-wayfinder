@@ -406,6 +406,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 						ctx.sessionManager.getSessionId(),
 						ctx.agent.id,
 						ctx.sessionManager.getSessionFile() ?? null,
+						config.retroEnabled,
 					);
 					display.attach(hyperWorkflow);
 					startHyperPhase2(pi, hyperWorkflow);
@@ -502,7 +503,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 							try {
 								workflow = await HyperWorkflow.restore(
 									HyperWorkflow.checkpointPath(sessionId), host, sessionId, ctx.agent.id,
-									ctx.sessionManager.getSessionFile() ?? null,
+									ctx.sessionManager.getSessionFile() ?? null, config.retroEnabled,
 								);
 								restored = workflow;
 							} catch (error) {

@@ -25,7 +25,7 @@
 
 更新集合时，明确选择来源 revision 和完整技能目录，审查目录外相对资源引用及许可证，再一起更新副本和 provenance。已有目标若内容不同，不得静默覆盖。检查完整文件清单及原始字节哈希，而不只检查 `SKILL.md`，并在更新后加载对应 Suite。
 
-Matt Pocock 的 MIT 版权与许可全文保留在 [dependent-skills/LICENSE](../dependent-skills/LICENSE)。独立的 [expert-translate 来源仓库](https://github.com/hugosol/expert-translate) 在所记录 revision 没有许可证授权；收录不代表本仓库 MIT 协议适用于该技能。向已获授权的使用范围之外分发此集合前，应确认其再分发许可。
+Matt Pocock 的 MIT 版权与许可全文保留在 [dependent-skills/LICENSE](../dependent-skills/LICENSE)。
 
 ## 生成文件与手写 skill
 
@@ -120,7 +120,7 @@ node deltas/check-upstream.mjs --local <dir>  # 临时覆盖配置中的检出�
 
 `node deltas/update-upstream.mjs` 读取 `paths.local.json` 的全部来源路径，相对路径以本仓库根目录为基准。每个来源固定一次本地 HEAD，再从该提交读取原始文件字节；不 fetch/pull，不读取未提交或未跟踪文件，也不修改来源仓库。运行命令即授权覆盖已登记快照中的本地改动，并删除来源提交中已移除的文件。完整同步目录内的新资源，但不自动收录新技能。重复运行相同提交且快照未漂移时不写文件。
 
-脚本更新 `upstream/revision.json`、依赖来源 revision、文件清单、字节数、SHA-256 和已配置许可证文件的摘要；同一 Matt 提交用于两套快照。保留来源身份、路径与许可证配置；不维护人工工作区备注、授权说明或 `resourceAudit`。实际许可证文件保留并同步，成功不表示已验证授权或技能语义。`expert-translate` 的 `sourcePath: "."` 表示提交中的整个仓库树，不包含 Git 管理目录或未跟踪文件。
+脚本更新 `upstream/revision.json`、依赖来源 revision、文件清单、字节数、SHA-256 和已配置许可证文件的摘要；同一 Matt 提交用于两套快照。保留来源身份、路径与许可证配置；不维护人工工作区备注、授权说明或 `resourceAudit`。实际许可证文件保留并同步，成功不表示已验证授权或技能语义。
 
 所有源内容与目标路径在首次写入前检查；缺失或空源目录、符号链接、子模块、非普通文件和不可移植路径会报错。文件替换逐个发布，版本记录最后写入，**不是整次同步事务**。写入中断时退出码为 `2`，报告已完成的文件改动，不回滚；旧记录不能证明目录一致，修复后保持相同来源 HEAD 重跑。成功退出码为 `0`。不要并发更新或构建；命令不修改映射、不生成 `skills/` 或预览，也不提交 Git。`--help` 显示用法。
 
@@ -141,7 +141,7 @@ git -C "$UPSTREAM" diff "$BASE" HEAD -- skills/engineering/wayfinder
 
 本次同步包含全新子代理上下文、tracker 配置检查及 GitHub/GitLab 操作修复。已有 `docs/agents/` 配置不会自动刷新；旧 GitLab map 的子票若仅有 `Part of` 正文，需先补齐 map 链接，再采用新版基于 `/links` 的 frontier 查询，避免漏票。
 
-1. 运行 `node deltas/update-upstream.mjs`，同步八个完整的 `upstream/` skill 目录和 `dependent-skills/sources.json` 登记的全部依赖技能（包括 expert-translate），并更新两处版本记录。构建仍只消费 manifest 白名单文件。
+1. 运行 `node deltas/update-upstream.mjs`，同步八个完整的 `upstream/` skill 目录和 `dependent-skills/sources.json` 登记的全部依赖技能，并更新两处版本记录。构建仍只消费 manifest 白名单文件。
 2. 针对新基线逐条适配映射的锚点与编辑，同时保留上游的修复和 fork 已确认的语义。预期会有 op 因锚点被点名而构建失败——这正是评审点，不是意外。
 3. 运行 `node deltas/build.mjs`，然后检查重新生成的差异（预览页面，或 `git diff skills/`）。
 4. 运行 `node deltas/build.mjs --check`。

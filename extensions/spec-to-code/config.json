@@ -2,6 +2,9 @@
   "jev": {
     "enabled": true
   },
+  "retro": {
+    "enabled": false
+  },
   "hyperAutoCoding": {
     "maxParallelTickets": 4
   }

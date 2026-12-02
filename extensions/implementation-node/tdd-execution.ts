@@ -7,6 +7,7 @@ export interface TicketProgress {
 	total: number;
 	executed: number;
 	integrated?: number;
+	failed?: number;
 	mode: "running" | "pausing" | "paused" | "finished";
 }
 
@@ -31,7 +32,7 @@ export interface ExecutionRecord extends Partial<ExecutionIdentity> {
 	tdd_status: "running" | "completed" | "failed";
 	tdd_result?: SingleResult;
 	tdd_error?: string;
-	retro_status: "pending" | "running" | "completed" | "failed";
+	retro_status: "pending" | "running" | "completed" | "failed" | "skipped";
 	retro_finished_at?: string;
 	retro_error?: string;
 	retro_document?: string;
@@ -82,7 +83,7 @@ export class TddWorkFlow {
 		readonly parentSessionFile: string | null,
 		readonly tickets: ReadonlySet<string>,
 		readonly ports: RetroPorts,
-		readonly options: { maxConcurrent?: number; storageRoot?: string } = {},
+		readonly options: { maxConcurrent?: number; storageRoot?: string; retroEnabled?: boolean } = {},
 	) {}
 
 	owns(sessionId: string, agentId: string): boolean {
@@ -133,7 +134,7 @@ export class TddWorkFlow {
 			tool_call_id: toolCallId,
 			started_at: new Date().toISOString(),
 			tdd_status: "running",
-			retro_status: "pending",
+			retro_status: this.options.retroEnabled === false ? "skipped" : "pending",
 		};
 		this.#calls.set(toolCallId, record);
 		this.#latest.set(ticket, record);
@@ -159,6 +160,8 @@ export class TddWorkFlow {
 		this.#activeCalls.delete(toolCallId);
 		this.#notifyProgress();
 		await this.#persist(record);
+
+		if (record.retro_status === "skipped") return;
 
 		// Track the whole background operation (including identity lookup) before yielding control.
 		const job = this.#retro(record, result).catch(async (failure) => {

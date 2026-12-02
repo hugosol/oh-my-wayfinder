@@ -159,4 +159,4 @@ node deltas/check-upstream.mjs --local <dir>  # 临时覆盖配置中的检出�
 
 ## License
 
-MIT，见 [LICENSE](./LICENSE)。上游版权声明原样保留：*Copyright (c) 2026 Matt Pocock*。这不构成独立来源依赖 `expert-translate` 的许可授权；其来源在所记录 revision 没有许可证授权，详见[依赖许可说明](docs/maintenance.cn.md#场景依赖技能集合)。
+MIT，见 [LICENSE](./LICENSE)。上游版权声明原样保留：*Copyright (c) 2026 Matt Pocock*。

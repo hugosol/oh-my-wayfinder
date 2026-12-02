@@ -14,7 +14,10 @@ function fixture() {
 			getSessionId: () => sessionId,
 			getEntries: () => entries.get(sessionId) ?? [],
 		},
-		ui: { setWidget(_key: string, content: string[] | undefined) { widget = content; } },
+		ui: {
+			theme: { fg(_color: string, text: string) { return `\x1b[31m${text}\x1b[39m`; } },
+			setWidget(_key: string, content: string[] | undefined) { widget = content; },
+		},
 	} as unknown as ExtensionContext;
 	const display = createWorkflowProgress({ appendEntry(customType: string, data: unknown) {
 		writes++;
@@ -90,11 +93,27 @@ test("restoration rejects foreign owners, malformed counts and unknown versions"
 		{ ...valid, progress: { total: 1, executed: 2, mode: "finished" } },
 		{ ...valid, progress: { total: 1, executed: NaN, mode: "finished" } },
 		{ ...valid, command: "hyper-auto-coding" },
+		...[-1, NaN, 0.5, 2].map(failed => ({ ...valid, command: "hyper-auto-coding", progress: { total: 1, executed: 1, integrated: 0, failed, mode: "finished" } })),
 	]) {
 		f.entries.set("original", [{ type: "custom", customType: WORKFLOW_PROGRESS_ENTRY, data }]);
 		f.display.restore(f.ctx);
 		expect(f.widget).toBeUndefined();
 	}
+});
+
+test("failed tickets render red shaded cells, survive reopen, and lose red on retry", () => {
+	const f = fixture();
+	const workflow = source({ total: 4, executed: 3, integrated: 1, failed: 1, mode: "running" });
+	f.display.begin(f.ctx, "hyper-auto-coding", "feature").attach(workflow);
+	const expected = "[" + "█".repeat(6) + "░".repeat(6) + "\x1b[31m" + "░".repeat(6) + "\x1b[39m" + "·".repeat(6) + "]";
+	expect(f.widget?.[1]).toContain(expected);
+	f.display.restore(f.ctx);
+	expect(f.widget?.[1]).toContain(expected);
+	f.display.begin(f.ctx, "hyper-auto-coding", "feature").attach(workflow);
+	workflow.progress = { total: 4, executed: 2, integrated: 1, failed: 0, mode: "running" };
+	workflow.notify();
+	expect(f.widget?.[1]).toContain("[" + "█".repeat(6) + "░".repeat(6) + "·".repeat(12) + "]");
+	expect(f.widget?.[1]).not.toContain("\x1b[31m");
 });
 
 test("activation failure remains an error instead of an endless preparing label", () => {

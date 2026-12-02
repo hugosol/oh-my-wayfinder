@@ -11,11 +11,13 @@ import * as fs from "node:fs";
 
 export interface SpecToCodeConfig {
 	jevEnabled: boolean;
+	retroEnabled: boolean;
 	maxParallelTickets: number;
 }
 
 /** `config.json` shape; every field is optional and falls back to the defaults. */
 interface SpecToCodeConfigFile {
+	retro?: { enabled?: boolean };
 	hyperAutoCoding?: { maxParallelTickets?: number };
 	jev?: {
 		enabled?: boolean;
@@ -32,7 +34,7 @@ export interface LoadedSpecToCodeConfig {
 const CONFIG_URL = new URL("config.json", import.meta.url);
 
 function defaults(): SpecToCodeConfig {
-	return { jevEnabled: false, maxParallelTickets: 4 };
+	return { jevEnabled: false, retroEnabled: true, maxParallelTickets: 4 };
 }
 
 /** Validate parsed JSON, returning either a resolved config or a field-specific error. */
@@ -50,6 +52,16 @@ function validate(raw: unknown): { config?: SpecToCodeConfig; error?: string } {
 		if (jev.enabled !== undefined) {
 			if (typeof jev.enabled !== "boolean") return { error: '"jev.enabled" must be a boolean' };
 			config.jevEnabled = jev.enabled;
+		}
+	}
+	const retro = file.retro;
+	if (retro !== undefined) {
+		if (retro === null || typeof retro !== "object" || Array.isArray(retro)) {
+			return { error: '"retro" must be an object' };
+		}
+		if (retro.enabled !== undefined) {
+			if (typeof retro.enabled !== "boolean") return { error: '"retro.enabled" must be a boolean' };
+			config.retroEnabled = retro.enabled;
 		}
 	}
 	const parallel = file.hyperAutoCoding;
