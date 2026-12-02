@@ -70,7 +70,7 @@ This is the only manual step; the run is driven by the session that started it. 
 
 Phase 1 — ticket cutting:
 
-- `to-tickets` is activated with the spec and contract paths; tickets land in `.scratch/<slug>/implementation/`.
+- `to-tickets` is activated with the spec and contract paths. Automated work lands in `.scratch/<slug>/implementation/`. In Rapid iteration, approved human-led coverage lands in sibling `manual/` tickets with shared numbering and the original promise IDs. Implementation and evidence preparation remain in `implementation/`; no approved human-led coverage means no manual tickets.
 - Every `ask` is auto-answered with "请你仔细思考后回答这个问题" instead of waiting for a person (outside a run, `ask` behaves normally).
 - Each turn ending sends one automatic reply: the canned sequence by default ("请你仔细思考后回答这些问题", then "请生成文件"), or the judge's choice in Jev mode.
 - The automation is bounded: ask answers and auto replies each spend one unit of a fixed 15-intervention budget per run. If it runs out with no tickets on disk, the run stops and hands control back to you; tickets already on disk start Phase 2 anyway.
@@ -78,7 +78,8 @@ Phase 1 — ticket cutting:
 
 Phase 2 — serial TDD:
 
-- Tickets are ordered by their dependency edges; one `task(agent="tdd")` runs at a time, each waiting for the previous.
+- Only `implementation/` tickets enter execution, retries, and progress totals. They are ordered by their dependency edges; one `task(agent="tdd")` runs at a time, each waiting for the previous.
+- Manual tickets can depend on implementation tickets; implementation tickets cannot depend on manual tickets. The final handoff lists manual checks and their evidence pointers as pending user confirmation, not automatically accepted.
 - If the workflow retries a failed ticket, the retry is a fresh, independent TDD execution with its own retrospective. This feature does not add an automatic retry policy.
 - After every attempt (failures included), the host starts a background retro in the original TDD session. Later TDD does not wait for it, and neither should you.
 - When all attempts and retries have ended, the run calls `spec_to_code_finish`, which waits for every retro to reach a success or failure terminal outcome and returns the summary; the workflow will not wrap up before that.

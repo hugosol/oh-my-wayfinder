@@ -16,6 +16,7 @@ import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry
 import { discoverAgents } from "@oh-my-pi/pi-coding-agent/task";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { readManualAcceptance, type ManualAcceptance } from "./local-tickets";
 import { TddWorkFlow, type ExecutionIdentity, type RetroPorts } from "./tdd-execution";
 
 /**
@@ -226,18 +227,24 @@ export async function createRetroPorts(pi: ExtensionAPI, ctx: ExtensionContext):
 	};
 }
 
+export interface SerialPhase2 {
+	workflow: TddWorkFlow;
+	manualAcceptance?: ManualAcceptance;
+}
+
 /** One process-local spec-to-code workflow over the published implementation tickets. */
 export async function createRetroWorkflow(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
 	feature: string,
-): Promise<TddWorkFlow> {
+): Promise<SerialPhase2> {
 	const workspace = path.resolve(ctx.cwd);
 	const files = await fs.readdir(path.join(workspace, ".scratch", feature, "implementation"), { withFileTypes: true });
 	const tickets = new Set(files.filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name));
+	const manualAcceptance = await readManualAcceptance(workspace, feature);
 	const ports = await createRetroPorts(pi, ctx);
 
-	return new TddWorkFlow(
+	const workflow = new TddWorkFlow(
 		feature,
 		workspace,
 		ctx.sessionManager.getSessionId(),
@@ -246,6 +253,7 @@ export async function createRetroWorkflow(
 		tickets,
 		ports,
 	);
+	return manualAcceptance ? { workflow, manualAcceptance } : { workflow };
 }
 
 /** Both native flat and one-item batch task shapes are supported. */

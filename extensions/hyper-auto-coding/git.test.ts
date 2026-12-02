@@ -80,8 +80,8 @@ test("commitTickets publishes the implementation markdown files and the contract
 	await write(path.join(repo1.root, "loose.txt"), "untracked\n");
 
 	const published = await backend.commitTickets();
-	expect(published).not.toBe(before);
-	expect(published).toBe(await backend.head());
+	expect(published.baseline).not.toBe(before);
+	expect(published).toEqual({ baseline: await backend.head() });
 	const committed = (await git(repo1.root, "show", "--name-only", "--format=", "HEAD")).trim().split("\n").sort();
 	expect(committed).toEqual([
 		`.scratch/${repo1.slug}/contract.md`,
@@ -97,8 +97,8 @@ test("commitTickets publishes the implementation markdown files and the contract
 	expect(status).toContain(`?? .scratch/${repo1.slug}/implementation/notes.txt`);
 
 	// Retry: the ticket files already match HEAD, so nothing new is published.
-	expect(await backend.commitTickets()).toBe(published);
-	expect((await git(repo1.root, "rev-parse", "HEAD")).trim()).toBe(published);
+	expect(await backend.commitTickets()).toEqual(published);
+	expect((await git(repo1.root, "rev-parse", "HEAD")).trim()).toBe(published.baseline);
 });
 
 test("commitTickets refuses unrelated staged edits and publishes nothing without tickets", async () => {
@@ -122,8 +122,9 @@ test("commitTickets refuses unrelated staged edits and publishes nothing without
 	await expect(backend.commitTickets()).rejects.toThrow(/无关/);
 	await git(repo1.root, "reset", "-q", "--", note);
 
-	// No ticket files on disk: nothing to publish.
+	// A manual ticket alone is not an implementation queue.
 	await fs.rm(path.join(repo1.root, ".scratch", repo1.slug, "implementation"), { recursive: true, force: true });
+	await write(path.join(repo1.root, ".scratch", repo1.slug, "manual", "02.md"), "# Manual check\n");
 	await expect(backend.commitTickets()).rejects.toThrow(/票据/);
 	expect(await backend.head()).toBe(before);
 });
@@ -657,8 +658,8 @@ test("smoke: the real git CLI backend drives the full ticket lifecycle", async (
 	const repo1 = await initRepo({ slug: "smoke" });
 	const backend = await HyperGit.inspect(repo1.root, "smoke");
 	await ticketFile(repo1, "01-slice.md", "# Ticket\nDeliver the slice.\n");
-	const published = await backend.commitTickets();
-	expect(published).toBe(await backend.head());
+	const { baseline } = await backend.commitTickets();
+	expect(baseline).toBe(await backend.head());
 
 	const tree = await createTicket(backend, "01-slice.md");
 	await write(path.join(tree.cwd, "slice.txt"), "delivered\n");

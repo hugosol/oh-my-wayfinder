@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { SingleResult } from "@oh-my-pi/pi-coding-agent";
+import type { ManualAcceptance } from "../implementation-node/local-tickets";
 import type { TicketProgress } from "../implementation-node/tdd-execution";
 import { HyperGit } from "./git";
 import type { HyperHost, HyperRole, HyperRun } from "./subagent-host";
 import { cleanupFixtures, git, initRepo, tempDir, ticketFile, write } from "./test-support";
-import { HyperWorkflow } from "./workflow";
+import { HyperWorkflow, type TicketPlan } from "./workflow";
 
 interface TicketSnapshot {
 	ticket: string;
@@ -52,6 +53,7 @@ interface CheckpointSnapshot {
 }
 interface FinishSummary {
 	reports: string[];
+	manualAcceptance?: ManualAcceptance;
 	warnings: string[];
 	retainedBranches: { repository: string; branch: string }[];
 	retainedWorktrees: { repository: string; branch: string; cwd: string }[];
@@ -60,6 +62,7 @@ interface FinishSummary {
 	residualsConfirmed: boolean;
 }
 interface Ledger {
+	manualAcceptance?: ManualAcceptance;
 	attempts: { ticket: string; id: string; report?: string; error?: string }[];
 	executions: {
 		tool_call_id: string;
@@ -120,6 +123,8 @@ function gate() {
 
 async function fixture(options: {
 	cap?: number;
+	plan?: TicketPlan[];
+	manualTicket?: string;
 	retroEnabled?: boolean;
 	implementationGate?: Promise<void>;
 	retroGate?: Promise<void>;
@@ -138,7 +143,14 @@ async function fixture(options: {
 	await git(root, "add", "shared.txt");
 	await git(root, "commit", "-m", "shared base");
 	const backend = await HyperGit.inspect(root, repo.slug);
-	for (const name of ["a.md", "b.md", "c.md"]) await ticketFile(repo, name);
+	const plan = options.plan ?? [
+		{ ticket: "a.md", blockedBy: [] }, { ticket: "b.md", blockedBy: [] }, { ticket: "c.md", blockedBy: ["a.md"] },
+	];
+	for (const { ticket } of plan) await ticketFile(repo, ticket);
+	if (options.manualTicket) {
+		await write(path.join(root, ".scratch", repo.slug, "manual", options.manualTicket),
+			"# Observe assembled delivery\n\n**Delivers:** P2\n**Blocked by:** a.md\n**Status:** ready-for-human\n");
+	}
 	const events: string[] = [];
 	const retroIds: string[] = [];
 	const runs: { role: HyperRole; id: string; cwd: string; resumed: boolean }[] = [];
@@ -188,9 +200,7 @@ async function fixture(options: {
 	};
 	const workflow = await HyperWorkflow.create("feature", backend, host, options.cap ?? 2, "parent", "Main", null, options.retroEnabled);
 	workflows.push(workflow);
-	await workflow.execute({ action: "plan", plan: [
-		{ ticket: "a.md", blockedBy: [] }, { ticket: "b.md", blockedBy: [] }, { ticket: "c.md", blockedBy: ["a.md"] },
-	] });
+	await workflow.execute({ action: "plan", plan });
 	return { root, workflow, host, retroIds, runs, retroWarnings, events };
 }
 async function complete(workflow: HyperWorkflow, ticket: string): Promise<void> {
@@ -210,18 +220,59 @@ function stubHost(): HyperHost {
 	} as unknown as HyperHost;
 }
 
-test("phase 2 publishes the contract mapping phase 1 filled and starts on a clean checkout", async () => {
+test("phase 2 publishes both ticket lanes and rejects a manual blocker in the implementation graph", async () => {
 	const repo = await initRepo({ slug: "feature", branch: "feature/delivery", prefix: "hyper-workflow-test-",
 		spec: "S", contract: "C" });
 	const backend = await HyperGit.inspect(repo.root, repo.slug);
 	await ticketFile(repo, "a.md");
-	// Phase 1 fills the contract's "Delivering work" mapping; leaving it uncommitted
-	// used to fail every first integration merge with a dirty-worktree rejection.
-	await write(path.join(repo.root, ".scratch", repo.slug, "contract.md"), "C\n|P1|[01](implementation/a.md)|\n");
+	const scratch = `.scratch/${repo.slug}`;
+	const manual = `${scratch}/manual/02-check.md`;
+	await write(path.join(repo.root, manual), "# Human check\n**Blocked by:** a.md\n");
+	await write(path.join(repo.root, scratch, "contract.md"), "C\n|P1|[01](implementation/a.md)|\n|P2|[02](manual/02-check.md)|\n");
 	const workflow = await HyperWorkflow.create("feature", backend, stubHost(), 1, "parent", "Main", null);
 	workflows.push(workflow);
-	expect((await git(repo.root, "status", "--porcelain")).trim()).toBe("");
+	expect(await git(repo.root, "status", "--porcelain")).toBe("");
+	expect(await git(repo.root, "show", `HEAD:${manual}`)).toContain("# Human check");
+	expect(await git(repo.root, "show", `HEAD:${scratch}/contract.md`)).toContain("|P2|[02](manual/02-check.md)|");
+	await expect(workflow.execute({ action: "plan", plan: [{ ticket: "a.md", blockedBy: ["02-check.md"] }] }))
+		.rejects.toThrow("未知依赖票据：02-check.md");
+	await expect(workflow.execute({ action: "plan", plan: [{ ticket: "02-check.md", blockedBy: [] }] }))
+		.rejects.toThrow("未知票据：02-check.md");
+	const ready = await workflow.execute({ action: "plan", plan: [{ ticket: "a.md", blockedBy: [] }] }) as StatusSnapshot;
+	expect(ready.ready).toEqual(["a.md"]);
 });
+
+for (const manualTicket of [undefined, "02-check.md"]) {
+	test(`single-ticket finish preserves the manual handoff contract (${manualTicket ?? "no manual ticket"})`, async () => {
+		const run = await fixture({ plan: [{ ticket: "a.md", blockedBy: [] }], manualTicket, retroEnabled: false });
+		let { workflow } = run;
+		const handoff = manualTicket
+			? { status: "unverified", tickets: [`.scratch/feature/manual/${manualTicket}`] }
+			: undefined;
+		if (manualTicket) {
+			const paused = await workflow.pause() as StatusSnapshot;
+			workflow = await HyperWorkflow.restore(paused.checkpoint, run.host, "parent", "Main", null);
+			workflows.push(workflow);
+			await workflow.resume();
+			await expect(workflow.execute({ action: "dispatch", tickets: [manualTicket] })).rejects.toThrow("未知票据");
+			await expect(workflow.execute({ action: "retry_integration", tickets: [manualTicket] })).rejects.toThrow("未知票据");
+		}
+		await complete(workflow, "a.md");
+		const summary = await workflow.execute({ action: "finish" }) as FinishSummary;
+		expect(workflow.progress).toEqual({ total: 1, executed: 1, integrated: 1, failed: 0, mode: "finished" });
+		expect(summary.manualAcceptance).toEqual(handoff);
+		const ledgerFile = summary.reports.find((file) => file.endsWith("workflow.json"))!;
+		const ledger = JSON.parse(await fs.readFile(ledgerFile, "utf8")) as Ledger;
+		expect(ledger.manualAcceptance).toEqual(handoff);
+		expect(ledger.executions.map((record) => record.ticket)).toEqual(["a.md"]);
+		if (manualTicket) {
+			expect(await git(run.root, "show", `HEAD:.scratch/feature/manual/${manualTicket}`)).toContain("ready-for-human");
+		} else {
+			expect(summary).not.toHaveProperty("manualAcceptance");
+			await expect(fs.stat(path.join(run.root, ".scratch", "feature", "manual"))).rejects.toMatchObject({ code: "ENOENT" });
+		}
+	}, 15000);
+}
 
 test("phase 2 refuses to start when phase 1 left the checkout dirty", async () => {
 	const repo = await initRepo({ slug: "feature", branch: "feature/delivery", prefix: "hyper-workflow-test-",

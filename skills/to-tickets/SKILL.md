@@ -1,12 +1,12 @@
 ---
 name: to-tickets
-description: Break an approved contract into a set of tracer-bullet tickets, each declaring its blocking edges and the promises it delivers, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).
+description: Break an approved contract into tickets with promise coverage and blocking edges, then publish them to the configured tracker.
 disable-model-invocation: true
 ---
 
 # To Tickets
 
-Break an approved contract into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it and the promises it **delivers**.
+Turn an approved contract into **tickets**. Each ticket names the promises it covers or unblocks and the tickets that **block** it.
 
 The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -28,9 +28,16 @@ Look for opportunities to prefactor the code to make the implementation easier. 
 
 ### 3. Draft vertical slices
 
-Break the work into **tracer bullet** tickets.
+**Local Rapid iteration with approved human-led coverage.** Partition the contract's coverage before drafting tickets. Reserve only the approved human-led checks for manual acceptance. Keep implementation, automated checks, and evidence preparation in implementation tickets. Assign each coverage item to exactly one ticket under its original promise ID.
 
-For local multi-repository `/hyper-auto-coding`, assign each development ticket exactly one repository ID. When the contract includes cross-repository behavior, publish an explicit integration/acceptance ticket listing every repository it needs and requiring each participating repository's checks to pass separately; the same ticket owner may modify any of its listed repositories. Keep one global ticket ID sequence and dependency graph in the coordinator, not separate per-repository ticket sets. Name the contributing development tickets as blockers. The integration/acceptance ticket owns the cross-repository tests and must state the required checks, how to run them against its repository worktrees, and the evidence that demonstrates each contract promise; a repository's global suite is not a substitute for these checks. Preserve the contract's approved seams and per-test ownership. These are ordinary tickets sharing the existing implementation slots and first-merge dependency scheduling, not a new final gate or a requirement to wait for blockers to finish background integration.
+For local Full automation or Rapid iteration without approved human-led coverage, publish implementation tickets only.
+
+Draft manual acceptance tickets around scenarios. One scenario may cover multiple promise IDs. List the implementation tickets that supply each scenario's behaviour or evidence as blockers. Implementation tickets depend only on other implementation tickets. A promise completes when its implementation is complete, its automated checks pass, and the user confirms its manual checks, if any.
+
+
+Draft the implementation as **tracer bullet** tickets.
+
+For local multi-repository `/hyper-auto-coding`, assign each development ticket exactly one repository ID. When the contract includes cross-repository behavior, draft an implementation ticket for integration/acceptance. List every repository it needs and require each repository's checks to pass separately. Its owner may modify any listed repository. Keep the ticket set and dependency graph in the coordinator. Name the contributing development tickets as blockers. The integration/acceptance ticket owns the cross-repository automated tests. Specify the required checks, how to run them against the repository worktrees, the evidence for its automated coverage, and any evidence it prepares for manual acceptance. A repository's global suite is not a substitute for these checks. Preserve the contract's approved seams and per-test ownership. Use the same implementation slots and first-merge scheduling as development tickets.
 
 <vertical-slice-rules>
 
@@ -50,7 +57,7 @@ State what each ticket delivers, in the contract's terms:
 
 Every promise in the contract must be delivered by at least one ticket, and every ticket must either deliver a promise or be labelled enabling.
 
-When a promise spans more than one ticket, **one of those tickets owns writing its tests** — name the owner when the promise is split, so the test does not fall between two tickets. Ownership is per test case; the promise completes as a whole. If no single ticket can observe the promise on its own, either designate one verification ticket (blocked by every contributing ticket) to own the tests, or write the test early on the first ticket and let it stay red until the last contributor lands.
+When a promise spans tickets, name **one implementation ticket to write each automated test**. If the test requires multiple implementation tickets, either give it to a verification ticket blocked by all contributors or write it on the first ticket and let it stay red until the last contributor lands.
 
 **Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
 
@@ -59,7 +66,7 @@ When a promise spans more than one ticket, **one of those tickets owns writing i
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name
-- **Repositories** (local multi-repository `/hyper-auto-coding` only): manifest IDs, with the development or cross-repository integration/acceptance owner and its required checks
+- **Repositories** (implementation tickets in local multi-repository `/hyper-auto-coding`): manifest IDs, with the development or integration/acceptance owner and its required checks
 - **Blocked by**: which other tickets (if any) must complete first
 - **Delivers**: the contract promise IDs this ticket makes observable — or the promise it unblocks, for an enabling slice
 - **What it delivers**: the end-to-end behaviour this ticket makes work
@@ -78,24 +85,26 @@ Promise P3 — coverage partition
 
 </coverage-partition>
 
+For the local Rapid iteration partition, show every coverage item, even for unsplit promises. Use an **Owner** column for the test owner or the human acceptance owner. Show each ticket's folder and triage role in the breakdown.
+
 Ask the user:
 
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Is every promise in the contract delivered by at least one ticket — and does every ticket either deliver a promise or earn its place as an enabling slice?
-- For every promise that spans tickets: does each coverage item have exactly one owner ticket — no orphan, no duplicate — and does the promise name who writes its tests?
+- Does each coverage item shown have exactly one owner ticket and a named test or human acceptance owner?
 - Should any tickets be merged or split further?
 
 Iterate until the user approves the breakdown.
 
 ### 5. Publish the tickets to the configured tracker
 
-Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+Publish the approved tickets. Use the rules for the configured tracker:
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
+- **Local files** → use the matching template. Write one file per implementation ticket to `.scratch/<feature-slug>/implementation/<NN>-<slug>.md` and one per manual acceptance ticket to `.scratch/<feature-slug>/manual/<NN>-<slug>.md`. Create `manual/` only when publishing approved manual acceptance tickets. Use one sequence from `01` across both folders in dependency order (blockers first). List blockers by number in each ticket's `Blocked by` field. Use mapped triage labels for `Status` when configured.
 - **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. If the source was an existing issue, make each ticket its sub-issue (tracker doc's operation). Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction.
 
-Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
+Work the **frontier**: any ticket whose blockers are all done. For local files, take tickets only from `implementation/`. For a purely linear chain that means top to bottom.
 
 Do NOT close or modify any parent issue.
 
@@ -149,3 +158,20 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 </issue-template>
 
 In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+
+For manual acceptance tickets, include evidence locations and the steps the user needs to verify the assigned coverage.
+
+<manual-ticket-template>
+
+# <NN>: <Ticket title>
+
+**Status:** ready-for-human
+
+**Delivers:** P1, P2 (the original promise IDs covered by the scenarios)
+
+**Blocked by:** the implementation ticket numbers that supply the behaviour or evidence, or "None".
+
+- [ ] P1, P2: <approved scenario, steps, and expected result>
+  - Evidence: <what the agent prepares and where the human can find it>
+
+</manual-ticket-template>

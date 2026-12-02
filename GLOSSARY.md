@@ -26,11 +26,17 @@ _Avoid_: implementation ticket, implementation task
 A recorded decision or confirmed out-of-scope disposition, not a claim about production delivery. A disposition does not supply the original question’s answer or satisfy dependencies on that answer.
 
 **Triage**:
-Classification and readiness assessment for implementation tickets, separate from the decision-ticket lifecycle.
+Classification and readiness assessment for implementation and manual acceptance tickets, separate from the decision-ticket lifecycle.
 
 **Implementation ticket**:
 A tracer-bullet vertical slice cut from an approved contract; the unit phase 2 implements. Failed attempts may be followed by independent retries.
 _Avoid_: issue, task (reserve those for a real tracker)
+
+**Manual acceptance ticket**:
+A human-led check of contract coverage reserved for user confirmation after automated work finishes. It owns neither implementation nor automated execution, and completion requires the user to confirm the assigned coverage.
+
+**Coverage partition**:
+The assignment of each coverage item of a contract promise to exactly one responsible ticket. Automated and human-led coverage retain the same promise identity; the promise completes only when both are satisfied.
 
 **Implementation progress total**:
 The number of distinct published implementation tickets in a Phase 2 workflow. Retrying a ticket does not increase this total.
@@ -42,7 +48,7 @@ The number of distinct implementation tickets whose latest TDD execution attempt
 The number of distinct implementation tickets that are integrated. An ended implementation attempt or a first merge alone does not count as completed integration.
 
 **Publish**:
-Write the approved implementation tickets to the configured tracker; for a local tracker, one file per ticket under the feature's implementation directory.
+Record the approved ticket set in the configured tracker, preserving its coverage ownership and dependencies.
 _Avoid_: generate, save
 
 **Ticket landed**:
@@ -50,10 +56,10 @@ A published implementation ticket file exists on disk. For a local tracker this 
 _Avoid_: tickets generated
 
 **Phase 1**:
-Turn the spec and its approved contract into published implementation tickets.
+Turn the spec and its approved contract into published implementation tickets and any approved manual acceptance tickets.
 
 **Phase 2**:
-Execute the published tickets in dependency order, then collect the outcomes of their execution attempts and retrospectives.
+Execute the published implementation tickets in dependency order, then collect execution and retrospective outcomes and hand off any manual acceptance tickets.
 
 **Execution attempt**:
 One TDD execution of one implementation ticket, with its own outcome and source session. A retry is a new execution attempt of the same ticket.
@@ -105,7 +111,7 @@ Disposable outputs belonging exclusively to one implementation ticket that can b
 The implementation tickets available to start because all their blocking tickets have been merged; those blockers need not yet be integrated.
 
 **Delivery complete**:
-All planned implementation tickets are integrated and delivery reports are committed. Retrospective delivery remains an independent outcome.
+All planned implementation tickets are integrated and delivery reports are committed. This does not certify pending human-led acceptance; retrospective delivery remains an independent outcome.
 _Avoid_: workflow settled
 
 **Jev mode**:

@@ -15,24 +15,24 @@ content: options have meaningfully different consequences;
 
 ### triage-labels-bullet
 
-Triage vocabulary belongs to implementation tickets; decision lifecycle is fixed by the tracker.
+Triage applies to implementation and local manual acceptance tickets; decision lifecycle is fixed by the tracker.
 
 ```op
 anchor: |
   - **Triage labels**: the strings used for the five canonical triage roles
 find: strings used for the five canonical triage roles
-content: implementation-ticket triage vocabulary
+content: triage vocabulary for implementation and local manual acceptance tickets
 ```
 
 ### section-b-defaults
 
-Section B configures implementation triage, not decision-ticket lifecycle states.
+Section B configures triage roles, separate from decision-ticket lifecycle states.
 
 ```op
 anchor: |
   The defaults are the five canonical roles, each label string equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as-is. Only if the user says no, usually because their tracker already uses other names (e.g. `bug:triage` for `needs-triage`), collect the overrides so `triage` applies existing labels instead of creating duplicates.
 find: The defaults are the five canonical roles, each label string equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. On **yes**, write them as-is. Only if the user says no, usually because their tracker already uses other names (e.g. `bug:triage` for `needs-triage`), collect the overrides so `triage` applies existing labels instead of creating duplicates.
-content: For implementation tickets, the default triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. On **yes**, write them as-is. Otherwise map those roles to the tracker’s existing labels.
+content: The default triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. On **yes**, write them as-is. Otherwise map those roles to the tracker’s existing labels.
 ```
 
 ## setup-matt-pocock-skills/triage-labels.md
@@ -71,15 +71,17 @@ find: |-
 
   Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
 content: |-
-  se labels apply only to implementation tickets. For decision-ticket states, read the Wayfinding operations in `issue-tracker.md`.
+  se labels apply to implementation and local manual acceptance tickets. For decision-ticket states, read the Wayfinding operations in `issue-tracker.md`.
 
   | Role            | Label in our tracker | Meaning                                  |
   | --------------- | -------------------- | ---------------------------------------- |
   | needs-triage    | needs-triage         | Maintainer needs to evaluate this item   |
   | needs-info      | needs-info           | Waiting on reporter for more information |
   | ready-for-agent | ready-for-agent      | Fully specified, ready for an AFK agent  |
-  | ready-for-human | ready-for-human      | Requires human implementation            |
+  | ready-for-human | ready-for-human      | Requires human action                    |
   | wontfix         | wontfix              | Will not be actioned                     |
+
+  For local manual acceptance, `ready-for-human` identifies who runs the check. Check `Blocked by` for prerequisites. Record acceptance only when the user confirms the result.
 
   When a skill names a triage role, use its mapped label. Edit the "Label in our tracker" column to match existing labels.
 
@@ -90,7 +92,7 @@ content: |-
 
 ### local-conventions
 
-decision/ and implementation/ are separate ticket directories.
+Document the local ticket folders and the shared sequence for tickets cut from the contract.
 
 ```op
 anchor: |
@@ -99,8 +101,9 @@ find: Implementation issues are one file per ticket at `.scratch/<feature-slug>/
 content: |-
   **Decision tickets** (planning): `.scratch/<feature-slug>/decision/<NN>-<slug>.md`, numbered from `01`
     → Produced by `/wayfinder`; see Wayfinding operations below.
-  - **Implementation tickets**: `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`, numbered from `01`
-    → Produced by `/to-tickets`. Use Implementation ticket statuses from `triage-labels.md`.
+  - **Implementation tickets**: `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`
+  - **Manual acceptance tickets**: `.scratch/<feature-slug>/manual/<NN>-<slug>.md` for approved Rapid iteration checks.
+  - `/to-tickets` publishes one file per implementation or manual acceptance ticket, using one sequence from `01` across both folders.
 ```
 
 ### local-decision-handoff
@@ -124,7 +127,7 @@ Keep lifecycle independent of implementation triage.
 anchor: |
   - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 find: Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-content: Record a `Status:` line near the top of each ticket. Decision tickets use the lifecycle below; only implementation tickets use triage roles from `triage-labels.md`.
+content: Record a `Status:` line near the top of each ticket. Decision tickets use the lifecycle below. Implementation and manual acceptance tickets use the triage roles from `triage-labels.md` when configured.
 ```
 
 ### local-blocking
@@ -140,13 +143,13 @@ content: listed decision ticket is `resolved` and its recorded outcome satisfies
 
 ### local-publish
 
-Publishing routes decision tickets to decision/ and implementation tickets to implementation/.
+Publish each local ticket in the folder for its type.
 
 ```op
-anchor: |
-  Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).<oh-my-wayfinder:insert>
-insert: |-
-   Decision tickets go in `decision/`; implementation tickets go in `implementation/`.
+anchor: |-
+  Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+find: under `.scratch/<feature-slug>/` (creating the directory if needed)
+content: in the ticket's folder listed under Conventions. Create that folder only if needed
 ```
 
 ### local-map-and-child
