@@ -55,11 +55,11 @@ The concurrency limit shares `extensions/spec-to-code/config.json` with Jev and 
 
 ### Phase 1: reuse ticket cutting
 
-The existing `/to-tickets` activation, automatic answers, Jev decisions, 15-intervention budget, and ticket-file transition are unchanged. No new whole-ticket-set publication gate is added: existing nonempty tickets end Phase 1 under the original rules. The command then commits the implementation ticket files together with the optional `repositories.json` and the slug's `contract.md` (whose "Delivering work" mapping Phase 1 fills in), and refuses to start Phase 2 while anything else is still tracked or untracked, because every later integration merge requires a fully clean integration checkout.
+The existing `/to-tickets` activation, automatic answers, Jev decisions, 15-intervention budget, and ticket-file transition are unchanged. No new whole-ticket-set publication gate is added: existing nonempty tickets end Phase 1 under the original rules. The command then commits the ticket files in `implementation/` and, when present, `manual/` together with the optional `repositories.json` and the slug's `contract.md` (whose "Delivering work" mapping Phase 1 fills in), and refuses to start Phase 2 while anything else is still tracked or untracked, because every later integration merge requires a fully clean integration checkout.
 
 ### Phase 2: implementation and background integration
 
-The main agent reads published tickets and registers the execution dependency graph, without recutting tickets. It schedules only: it does not judge whether report evidence is sufficient or manually accept/confirm each ticket. Children own their acceptance; normal completion counts as success, without interpreting report prose.
+The main agent reads only published `implementation/` tickets and registers the execution dependency graph, without recutting tickets. It schedules only: it does not judge whether report evidence is sufficient or manually accept/confirm each ticket. Children own their acceptance; normal completion counts as success, without interpreting report prose.
 
 - First dispatch creates one ticket branch and OS-temp worktree per listed repository, from each repository's current integration HEAD at dispatch time. Retries reuse all original branches/worktrees.
 - A fresh TDD child implements, validates, and promptly commits its ticket, without an extra integration-tip synchronization stage. Ending implementation automatically starts background integration, outside implementation slot limits.
@@ -103,7 +103,13 @@ This is the full ordinary integration process, not a merge-only retry: the agent
 
 Observe progress and outcomes with `status` (read-only) and `collect`, as for the initial integration. A retry is refused while the workflow is `pausing` or `paused`, or while that ticket already has an integration attempt in flight. It does not apply to failed implementations, tickets that are already integrated, or integrations that have not failed.
 
-### Optional acceptance tickets
+### Human-led acceptance
+
+For local Rapid iteration, `/to-tickets` partitions each promise's automated and approved human-led coverage before publishing. Automated work stays in `implementation/`; human-led checks go in `manual/`, sharing ticket numbering and retaining the original promise IDs. Manual tickets use `ready-for-human`, depend on the tickets that prepare implementation and evidence, and remain outside automated execution, retries, and progress totals. Implementation tickets cannot depend on manual tickets.
+
+The final handoff lists manual checks and evidence pointers for user confirmation. Automated completion does not certify these checks. Full automation and Rapid iteration without approved human-led coverage create no manual tickets.
+
+### Optional automated acceptance tickets
 
 When final, cross-ticket, or cross-repository acceptance is useful, `/to-tickets` can produce an integration/acceptance ticket whose own text defines the target repository IDs, scope, required checks and run steps against those worktrees, approved seams, test ownership, and evidence for each promise. Development tickets own their single-repository behavior; the cross-repository ticket owns observation across its listed repositories, not merely running each repository's suite. Acceptance tickets are optional for other deliveries; when the contract includes cross-repository behavior, `/to-tickets` must assign an explicit cross-repository integration/acceptance ticket whose checks pass in each participating repository. It is handled like every other ticket: ordinary dependency scheduling, original worktrees in its listed repositories, ticket execution, integration tests, and merges. The workflow never creates a separate verifier or fixer and does not judge ticket reports.
 

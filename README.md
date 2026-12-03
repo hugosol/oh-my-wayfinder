@@ -7,10 +7,11 @@ When you feel like you can build anything with grill-me and are eager to take on
 - **Every question has been discussed thoroughly with AI, but the pieces do not fit together.** A large requirement is split into tickets, each reasonable on its own. Yet earlier constraints get overlooked, decisions from separate discussions conflict, and the problems only surface during implementation.
 - **The ticket is still unresolved, but the conversation has already entered the "dumb zone."** The scope is too large, the discussion has no end in sight, and there is no way to pause.
 - **AI is ready to write code, but you still cannot clearly describe what you will get.** The plan sounds reasonable, yet the code's external behavior, whether its architecture will be easy to test, and how you will accept the result remain unclear.
+- **The design is clear, but implementation still needs you to drive every ticket.** Splitting implementation tickets, ordering execution, and coordinating parallel development and integration still involve repetitive manual work.
 
 Oh My Wayfinder is a set of improvements I developed to address these problems while using [Matt Pocock's Wayfinder](https://github.com/mattpocock/skills).
 
-Wayfinder is already an excellent skill for exploring complex problems and breaking the unknown into decisions that can be resolved step by step. This fork builds on that foundation, bringing some of my development practices and ways of thinking into the workflow through three main improvements.
+Wayfinder is already an excellent skill for exploring complex problems and breaking the unknown into decisions that can be resolved step by step. This fork builds on that foundation, bringing some of my development practices and ways of thinking into the workflow through four main improvements.
 
 ## Why this fork?
 
@@ -54,6 +55,17 @@ Inspired by [double-loop TDD](https://growing-object-oriented-software.com/), I 
 Together, these questions establish the boundaries and required precision of the implementation, while helping uncover details missed in earlier decisions.
 
 The purpose of `/to-contract` is not to rewrite the specification in another format. It is to help you build a coherent picture of the code before implementation begins: what it will provide, which key structural choices make it easy to test, and what standard it must meet to satisfy expectations.
+
+### Automated ticket splitting and implementation: humans plan, agents take over
+
+Following Matt Pocock's **day shift / night shift** working model, humans and agents can take turns: during the day, humans lead requirements and design decisions, clarifying the spec and contract through discussion; at night, agents take over ticket splitting and implementation of the agreed plan. Humans can go **AFK**, without staying at the chat window to drive each ticket, then return to inspect the results and complete manual acceptance.
+
+This repository provides two OMP-only commands to put that working model into practice:
+
+- **`/spec-to-code`: serial execution.** Automatically splits an existing spec and approved contract into implementation tickets, then executes TDD ticket by ticket in dependency order, finishing one before starting the next, with automatic retrospectives. It modifies code directly in the current workspace without automatically committing changes.
+- **`/hyper-auto-coding`: parallel implementation and automatic integration (experimental feature).** Automatically splits tickets and executes TDD concurrently for tickets that can proceed together, using isolated worktrees. It supports a single repository or multiple local repositories, with **optional automatic retrospectives**. Each ticket reuses its original worktree throughout implementation, integration testing, repairs, and conflict resolution; a multi-repository ticket has one worktree per target repository. Merge conflicts are handled in the original worktree before retrying integration until the merge succeeds.
+
+For installation and usage, see the [Spec-to-code guide](docs/spec-to-code.md) and [Hyper-auto-coding guide](docs/hyper-auto-coding.md).
 
 ## At a glance
 
@@ -106,7 +118,31 @@ flowchart TB
 
 Skill-level automatic calls are instructions executed by the agent, not an independent scheduler. `/spec-to-code` additionally provides host-driven orchestration. It starts with a prepared spec and approved contract, automates ticket creation and serial TDD, and adds automatic Retro calls.
 
-For parallel development, use the independent [`/hyper-auto-coding`](docs/hyper-auto-coding.md) command: prepare a local integration branch with committed inputs, publish and commit tickets, implement each ticket in its own worktree, release dependencies once every target repository first merges, and reuse each development worktree for asynchronous integration tests, repairs, and same-session conflict handling. Only short bidirectional merge attempts are serialized; optional ordinary acceptance tickets own any explicitly required overall checks, without an automatic final or code-review gate. Optional local multi-repository mode uses a central `repositories.json` manifest and per-ticket `Repositories` field: development tickets target one repository, cross-repository integration/acceptance tickets may target several, and dependencies release after all target repositories first merge. Tickets share one dependency graph and implementation-slot limit; reports, retrospectives, and cleanup records are committed centrally in the coordinator. Implementation concurrency defaults to 4 and shares a configuration file with Jev; the old command remains serial.
+### `/hyper-auto-coding`: parallel implementation and integration (experimental feature)
+
+```mermaid
+flowchart TB
+    S["Spec + Contract"] --> T["Automatically split implementation tickets"]
+    T --> P
+
+    subgraph PAR["Parallel work · Each ticket reuses its original worktrees"]
+        P["Parallel TDD per ticket"] --> M{"Attempt merge into integration branches"}
+
+        M -->|Merge succeeds| R["Regression tests and repairs<br/>until passing"]
+        R --> A{"Merge again"}
+        A -->|Success| D["Integration complete"]
+        A -->|Conflict| B["Merge integration branches back"]
+
+        M -->|Merge fails: conflict| B
+        B --> C["Resolve conflicts"]
+        C --> V["Regression tests and repairs<br/>until passing"]
+        V --> M
+    end
+
+    style PAR fill:none,stroke-dasharray:5 5
+```
+
+Tickets proceed concurrently inside the dashed box, but short Git operations that merge into integration branches remain serialized. Automatic retrospectives are optional. Prepare local integration branches and commit input documents before starting. Both single-repository and local multi-repository workflows are supported; a multi-repository ticket reuses one worktree per target repository.
 
 For the design changes and their mapping operations, see the [upstream comparison blueprint](docs/upstream-differences.md).
 

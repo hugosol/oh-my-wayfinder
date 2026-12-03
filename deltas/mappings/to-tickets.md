@@ -4,13 +4,21 @@
 
 ### local-path
 
-Local tickets land in `implementation/` rather than upstream's `issues/`.
+Publish approved local tickets by partition, with one sequence across the two folders. Real tracker publication keeps its existing rules.
 
 ```op
 anchor: |
+  Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+
   - **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-find: `.scratch/<feature-slug>/issues/<NN>-<slug>.md`,
-content: `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`,
+find: |-
+  **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+content: |-
+  Use the rules for the configured tracker:
+find: |-
+  write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
+content: |-
+  use the matching template. Write one file per implementation ticket to `.scratch/<feature-slug>/implementation/<NN>-<slug>.md` and one per manual acceptance ticket to `.scratch/<feature-slug>/manual/<NN>-<slug>.md`. Create `manual/` only when publishing approved manual acceptance tickets. Use one sequence from `01` across both folders in dependency order (blockers first). List blockers by number in each ticket's `Blocked by` field. Use mapped triage labels for `Status` when configured.
 ```
 
 ### contract-input
@@ -40,13 +48,13 @@ find: |-
 
   Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 content: |-
-  n approved contract into a set of tracer-bullet tickets, each declaring its blocking edges and the promises it delivers, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).
+  n approved contract into tickets with promise coverage and blocking edges, then publish them to the configured tracker.
   disable-model-invocation: true
   ---
 
   # To Tickets
 
-  Break an approved contract into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it and the promises it **delivers**.
+  Turn an approved contract into **tickets**. Each ticket names the promises it covers or unblocks and the tickets that **block** it.
 ```
 
 ### contract-gate
@@ -89,7 +97,7 @@ insert: |
 
   Every promise in the contract must be delivered by at least one ticket, and every ticket must either deliver a promise or be labelled enabling.
 
-  When a promise spans more than one ticket, **one of those tickets owns writing its tests** — name the owner when the promise is split, so the test does not fall between two tickets. Ownership is per test case; the promise completes as a whole. If no single ticket can observe the promise on its own, either designate one verification ticket (blocked by every contributing ticket) to own the tests, or write the test early on the first ticket and let it stay red until the last contributor lands.
+  When a promise spans tickets, name **one implementation ticket to write each automated test**. If the test requires multiple implementation tickets, either give it to a verification ticket blocked by all contributors or write it on the first ticket and let it stay red until the last contributor lands.
 
 ```
 
@@ -136,12 +144,14 @@ content: |-
 
   </coverage-partition>
 
+  For the local Rapid iteration partition, show every coverage item, even for unsplit promises. Use an **Owner** column for the test owner or the human acceptance owner. Show each ticket's folder and triage role in the breakdown.
+
   Ask the user:
 
   - Does the granularity feel right? (too coarse / too fine)
   - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
   - Is every promise in the contract delivered by at least one ticket — and does every ticket either deliver a promise or earn its place as an enabling slice?
-  - For every promise that spans tickets: does each coverage item have exactly one owner ticket — no orphan, no duplicate — and does the promise name who writes its tests?
+  - Does each coverage item shown have exactly one owner ticket and a named test or human acceptance owner?
 ```
 
 ### template-delivers-local
@@ -188,7 +198,28 @@ anchor: |-
   <oh-my-wayfinder:insert>
 insert: |
 
-  For local multi-repository `/hyper-auto-coding`, assign each development ticket exactly one repository ID. When the contract includes cross-repository behavior, publish an explicit integration/acceptance ticket listing every repository it needs and requiring each participating repository's checks to pass separately; the same ticket owner may modify any of its listed repositories. Keep one global ticket ID sequence and dependency graph in the coordinator, not separate per-repository ticket sets. Name the contributing development tickets as blockers. The integration/acceptance ticket owns the cross-repository tests and must state the required checks, how to run them against its repository worktrees, and the evidence that demonstrates each contract promise; a repository's global suite is not a substitute for these checks. Preserve the contract's approved seams and per-test ownership. These are ordinary tickets sharing the existing implementation slots and first-merge dependency scheduling, not a new final gate or a requirement to wait for blockers to finish background integration.
+  For local multi-repository `/hyper-auto-coding`, assign each development ticket exactly one repository ID. When the contract includes cross-repository behavior, draft an implementation ticket for integration/acceptance. List every repository it needs and require each repository's checks to pass separately. Its owner may modify any listed repository. Keep the ticket set and dependency graph in the coordinator. Name the contributing development tickets as blockers. The integration/acceptance ticket owns the cross-repository automated tests. Specify the required checks, how to run them against the repository worktrees, the evidence for its automated coverage, and any evidence it prepares for manual acceptance. A repository's global suite is not a substitute for these checks. Preserve the contract's approved seams and per-test ownership. Use the same implementation slots and first-merge scheduling as development tickets.
+```
+
+### local-manual-coverage
+
+Partition approved local Rapid iteration coverage before drafting. This op follows `repository-ownership` so that op can use the original tracer-bullet anchor.
+
+```op
+anchor: |-
+  ### 3. Draft vertical slices
+  <oh-my-wayfinder:insert>
+  Break the work into **tracer bullet** tickets.
+find: Break the work into
+content: Draft the implementation as
+insert: |
+
+  **Local Rapid iteration with approved human-led coverage.** Partition the contract's coverage before drafting tickets. Reserve only the approved human-led checks for manual acceptance. Keep implementation, automated checks, and evidence preparation in implementation tickets. Assign each coverage item to exactly one ticket under its original promise ID.
+
+  For local Full automation or Rapid iteration without approved human-led coverage, publish implementation tickets only.
+
+  Draft manual acceptance tickets around scenarios. One scenario may cover multiple promise IDs. List the implementation tickets that supply each scenario's behaviour or evidence as blockers. Implementation tickets depend only on other implementation tickets. A promise completes when its implementation is complete, its automated checks pass, and the user confirms its manual checks, if any.
+
 ```
 
 ### repository-ownership-quiz
@@ -200,7 +231,7 @@ anchor: |-
   - **Title**: short descriptive name
   <oh-my-wayfinder:insert>
 insert: |
-  - **Repositories** (local multi-repository `/hyper-auto-coding` only): manifest IDs, with the development or cross-repository integration/acceptance owner and its required checks
+  - **Repositories** (implementation tickets in local multi-repository `/hyper-auto-coding`): manifest IDs, with the development or integration/acceptance owner and its required checks
 ```
 
 ### template-repositories-local
@@ -236,4 +267,43 @@ insert: |-
   - Test owner for P3 (omit this line unless this ticket writes tests for a promise it does not itself complete)
 
   ## 
+```
+
+### manual-acceptance-template
+
+Local manual acceptance tickets carry approved scenarios and the evidence the human will use.
+
+```op
+anchor: |-
+  In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+  <oh-my-wayfinder:insert>
+insert: |
+
+  For manual acceptance tickets, include evidence locations and the steps the user needs to verify the assigned coverage.
+
+  <manual-ticket-template>
+
+  # <NN>: <Ticket title>
+
+  **Status:** ready-for-human
+
+  **Delivers:** P1, P2 (the original promise IDs covered by the scenarios)
+
+  **Blocked by:** the implementation ticket numbers that supply the behaviour or evidence, or "None".
+
+  - [ ] P1, P2: <approved scenario, steps, and expected result>
+    - Evidence: <what the agent prepares and where the human can find it>
+
+  </manual-ticket-template>
+```
+
+### local-implementation-frontier
+
+The local automated frontier contains implementation tickets only.
+
+```op
+anchor: |-
+  Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
+find: any ticket whose blockers are all done.
+content: any ticket whose blockers are all done. For local files, take tickets only from `implementation/`.
 ```

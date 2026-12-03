@@ -3,11 +3,32 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-	AuthStorage, createAgentSession, ModelRegistry, SessionManager, Settings,
+	AuthStorage, createAgentSession, ModelRegistry, SessionManager, Settings, type ExtensionAPI, type ExtensionContext,
 } from "@oh-my-pi/pi-coding-agent";
 import { AgentLifecycleManager } from "@oh-my-pi/pi-coding-agent/registry/agent-lifecycle";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
-import { prepareRetroSession } from "./retro-host";
+import { createRetroWorkflow, prepareRetroSession } from "./retro-host";
+
+test("serial phase 2 excludes published manual tickets and retains their handoff", async () => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), "wayfinder-serial-manual-"));
+	const scratch = path.join(root, ".scratch", "feature");
+	const implementation = path.join(scratch, "implementation");
+	const manual = path.join(scratch, "manual");
+	const agents = path.join(root, ".omp", "agents");
+	try {
+		await Promise.all([implementation, manual, agents].map((directory) => fs.mkdir(directory, { recursive: true })));
+		await fs.writeFile(path.join(agents, "tdd.md"), "---\nname: tdd\ndescription: Implement one ticket\nblocking: true\n---\nImplement one ticket.\n");
+		await fs.writeFile(path.join(implementation, "01-evidence.md"), "# Provide evidence\n");
+		await fs.writeFile(path.join(manual, "02-check.md"), "# Human check of evidence\n");
+		const ctx = { cwd: root, agent: { id: "Main" }, sessionManager: SessionManager.inMemory(root) } as ExtensionContext;
+		const { workflow, manualAcceptance } = await createRetroWorkflow({} as ExtensionAPI, ctx, "feature");
+		await expect(workflow.begin("manual", "02-check.md")).rejects.toThrow("implementation");
+		expect(workflow.progress).toEqual({ total: 1, executed: 0, mode: "running" });
+		expect(manualAcceptance).toEqual({ status: "unverified", tickets: [".scratch/feature/manual/02-check.md"] });
+	} finally {
+		await fs.rm(root, { recursive: true, force: true });
+	}
+});
 
 // These are consumer tests against the installed SDK: no mocks and no model
 // turn/network request. Exercise its real writer, registry, park, replay and

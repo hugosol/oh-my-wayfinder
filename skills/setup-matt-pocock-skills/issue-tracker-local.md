@@ -8,14 +8,15 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - The spec is `.scratch/<feature-slug>/spec.md`
 - **Decision tickets** (planning): `.scratch/<feature-slug>/decision/<NN>-<slug>.md`, numbered from `01`
   → Produced by `/wayfinder`; see Wayfinding operations below.
-- **Implementation tickets**: `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`, numbered from `01`
-  → Produced by `/to-tickets`. Use Implementation ticket statuses from `triage-labels.md`.
-- Record a `Status:` line near the top of each ticket. Decision tickets use the lifecycle below; only implementation tickets use triage roles from `triage-labels.md`.
+- **Implementation tickets**: `.scratch/<feature-slug>/implementation/<NN>-<slug>.md`
+- **Manual acceptance tickets**: `.scratch/<feature-slug>/manual/<NN>-<slug>.md` for approved Rapid iteration checks.
+- `/to-tickets` publishes one file per implementation or manual acceptance ticket, using one sequence from `01` across both folders.
+- Record a `Status:` line near the top of each ticket. Decision tickets use the lifecycle below. Implementation and manual acceptance tickets use the triage roles from `triage-labels.md` when configured.
 - Discussion history belongs under `## Comments`. Decision tickets keep one current `## Handoff` before `## Question`; Wayfinder's Local ticket handoff section defines its contents and updates.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed). Decision tickets go in `decision/`; implementation tickets go in `implementation/`.
+Create a new file in the ticket's folder listed under Conventions. Create that folder only if needed.
 
 ## When a skill says "fetch the relevant ticket"
 

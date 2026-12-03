@@ -26,6 +26,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { readManualAcceptance, type ManualAcceptance } from "../implementation-node/local-tickets";
 
 /** One ticket worktree: the branch it owns and the external directory it lives in. */
 export interface TicketWorktree {
@@ -243,21 +244,18 @@ export class HyperGit {
 	}
 
 	/**
-	 * Stage and commit the implementation `.md` files phase 1 published under
-	 * `.scratch/<slug>/implementation/` together with `contract.md` and the
-	 * optional `repositories.json` manifest. Phase 1 fills the contract's
-	 * "Delivering work" mapping. Committing the contract
-	 * here is what keeps the integration checkout clean: every later merge runs
-	 * `assertClean`, which rejects any tracked or untracked modification. Refuses
-	 * when anything else is staged; when the paths already match HEAD the current
-	 * HEAD is returned without creating an empty commit.
+	 * Commit phase 1 implementation and manual ticket files, the contract mapping,
+	 * and the optional repository manifest. Later merges require a clean checkout.
+	 * Refuse foreign staged paths and reuse HEAD if the published files are unchanged.
 	 */
-	async commitTickets(): Promise<string> {
-		const files = await this.#implementationFiles();
-		if (files.length === 0) {
+	async commitTickets(): Promise<{ baseline: string; manualAcceptance?: ManualAcceptance }> {
+		const paths = await this.#implementationFiles();
+		if (paths.length === 0) {
 			throw new Error(`实现票据目录中没有 *.md 票据文件：.scratch/${this.#slug}/implementation`);
 		}
-		const paths = [...files, `.scratch/${this.#slug}/contract.md`];
+		const manualAcceptance = await readManualAcceptance(this.root, this.#slug);
+		if (manualAcceptance) paths.push(...manualAcceptance.tickets);
+		paths.push(`.scratch/${this.#slug}/contract.md`);
 		const manifest = `.scratch/${this.#slug}/repositories.json`;
 		try {
 			await fs.access(path.join(this.root, manifest));
@@ -266,7 +264,9 @@ export class HyperGit {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
 		await this.#rejectForeignStaged(paths);
-		return this.#commitStagedPaths(paths, `Publish implementation tickets for ${this.#slug}`);
+		const message = manualAcceptance ? "Publish implementation and manual tickets" : "Publish implementation tickets";
+		const baseline = await this.#commitStagedPaths(paths, `${message} for ${this.#slug}`);
+		return manualAcceptance ? { baseline, manualAcceptance } : { baseline };
 	}
 
 	/**

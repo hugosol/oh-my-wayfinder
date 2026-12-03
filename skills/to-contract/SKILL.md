@@ -130,7 +130,7 @@ Acceptance mode: Full automation | Rapid iteration
 
 </contract-template>
 
-Record the chosen mode. For each human-led exception, use the existing **Coverage** cell to identify the reserved check and the evidence the agent must prepare; keep the promise and implementation scope intact. These assignments belong with the coverage so they can travel into ticket acceptance criteria. No separate exception ledger is needed.
+Record the chosen mode. For each human-led exception, use the existing **Coverage** cell to identify the reserved check and the evidence the agent must prepare; keep the promise and implementation scope intact. These assignments belong with the coverage so `/to-tickets` can partition automated and human-led checks under the original promise IDs. For local tickets, `/to-tickets` owns the directory and ticket-status rules. No separate exception ledger is needed.
 
 When exceptions exist, include this instruction in the contract: **“Complete implementation and all assigned automated checks before the human-led acceptance round. Planned human-led checks do not pause otherwise executable work. At the final handoff, report the remaining checks together with their prepared evidence; they remain unverified until the user confirms them. Report genuine blockers when encountered.”**
 

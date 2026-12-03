@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SingleResult } from "@oh-my-pi/pi-coding-agent";
+import type { ManualAcceptance } from "../implementation-node/local-tickets";
 import { TddWorkFlow, type ExecutionRecord, type TicketProgress } from "../implementation-node/tdd-execution";
 import { TicketIntegration, type TicketIntegrationSnapshot } from "../integration-node/ticket-integration";
 import { HyperGit, type TicketWorktree } from "./git";
@@ -104,6 +105,7 @@ interface Checkpoint {
 	planned: boolean;
 	reports: string[];
 	attempts: ExecutionAttempt[];
+	manualAcceptance?: ManualAcceptance;
 	/** Absent in older v1 checkpoints; missing cleanup history starts empty. */
 	cleanup?: { attempts: CleanupAttempt[]; warnings: string[] };
 	retro: { tickets: string[]; records: ExecutionRecord[] };
@@ -139,6 +141,7 @@ export class HyperWorkflow {
 	#checkpoint?: string;
 	readonly #progressListeners = new Set<() => void>();
 	#unsubscribeRetroProgress?: () => void;
+	readonly #manualAcceptance?: ManualAcceptance;
 
 	private constructor(
 		readonly slug: string,
@@ -152,7 +155,10 @@ export class HyperWorkflow {
 		readonly baseline: string,
 		readonly baselines: Record<string, string>,
 		readonly retro: TddWorkFlow,
-	) {}
+		manualAcceptance?: ManualAcceptance,
+	) {
+		this.#manualAcceptance = manualAcceptance;
+	}
 
 	static async create(
 		slug: string,
@@ -165,7 +171,7 @@ export class HyperWorkflow {
 		retroEnabled = true,
 	): Promise<HyperWorkflow> {
 		const repositories = await loadRepositories(slug, git);
-		const baseline = await git.commitTickets();
+		const { baseline, manualAcceptance } = await git.commitTickets();
 		// Phase 1 owns the checkout until now. Publication commits the ticket files
 		// and the contract mapping it filled; anything else left tracked or untracked
 		// would make every later integration merge fail assertClean, so refuse to
@@ -183,6 +189,7 @@ export class HyperWorkflow {
 		});
 		const workflow = new HyperWorkflow(
 			slug, git, repositories, host, maxParallelTickets, sessionId, agentId, temporaryDir, baseline, baselines, retro,
+			manualAcceptance,
 		);
 		for (const ticket of names) workflow.tickets.set(ticket, { ticket, blockedBy: [], status: "ready" });
 		return workflow;
@@ -228,7 +235,7 @@ export class HyperWorkflow {
 			});
 		retro.restore(state.retro.records);
 		const workflow = new HyperWorkflow(state.slug, git, repositories, host, state.maxParallelTickets, sessionId, agentId,
-			state.temporaryDir, state.baseline, baselines, retro);
+			state.temporaryDir, state.baseline, baselines, retro, state.manualAcceptance);
 		workflow.#planned = state.planned;
 		workflow.#paused = true;
 		workflow.#checkpoint = checkpoint;
@@ -399,6 +406,7 @@ export class HyperWorkflow {
 					planned: this.#planned,
 					reports: [...this.#reports],
 					attempts: this.#attempts,
+					manualAcceptance: this.#manualAcceptance,
 					cleanup: { attempts: this.#cleanupAttempts, warnings: this.#cleanupWarnings },
 					retro: { tickets: [...this.retro.tickets], records: [...this.retro.records] },
 					tickets: [...this.tickets.values()].map(({ integration, ...ticket }) => ({
@@ -738,7 +746,8 @@ export class HyperWorkflow {
 		}
 		const ledger = path.join(directory, "workflow.json");
 		const body = JSON.stringify({ branch: this.git.branch, baseline: this.baseline,
-			attempts: this.#attempts, tickets: this.status(), executions: this.retro.records }, null, 2);
+			attempts: this.#attempts, tickets: this.status(), executions: this.retro.records,
+			manualAcceptance: this.#manualAcceptance }, null, 2);
 		const encodedTemporaryDir = JSON.stringify(this.temporaryDir).slice(1, -1);
 		const encodedDirectory = JSON.stringify(directory).slice(1, -1);
 		await fs.writeFile(ledger, body.split(encodedTemporaryDir).join(encodedDirectory));
@@ -802,6 +811,7 @@ export class HyperWorkflow {
 		try { await fs.rm(this.temporaryDir, { recursive: true }); }
 		catch (error) { warnings.push(`报告临时目录保留：${this.temporaryDir}；${error instanceof Error ? error.message : String(error)}`); }
 		return { branch: this.git.branch, commit, cleanupCommit, cleanupReport, reports: files,
-			executions: this.retro.records, warnings, retainedBranches, retainedWorktrees, residualsConfirmed };
+			executions: this.retro.records, warnings, retainedBranches, retainedWorktrees, residualsConfirmed,
+			...(this.#manualAcceptance && { manualAcceptance: this.#manualAcceptance }) };
 	}
 }

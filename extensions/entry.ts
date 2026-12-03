@@ -36,8 +36,8 @@ import { activateSkill, hasSkill, hasTddAgent } from "./spec-to-code/skill-activ
 import { createJudgeDecider } from "./spec-to-code/jev-judge";
 import { lastAssistantStopReason, lastAssistantText, planTurn, type TurnPorts } from "./spec-to-code/turn-policy";
 import { createWorkflowSession, MAX_AUTO_ACTIONS } from "./spec-to-code/workflow-session";
-import { createRetroWorkflow, tddTicket, tddResult } from "./implementation-node/retro-host";
-import type { TddWorkFlow } from "./implementation-node/tdd-execution";
+import { createRetroWorkflow, tddTicket, tddResult, type SerialPhase2 } from "./implementation-node/retro-host";
+import type { ManualAcceptance } from "./implementation-node/local-tickets";
 import { HyperGit } from "./hyper-auto-coding/git";
 import { loadRepositories } from "./hyper-auto-coding/repositories";
 import { createHyperHost } from "./hyper-auto-coding/subagent-host";
@@ -152,9 +152,12 @@ function buildAskAnswer(questions: readonly AskAnswerQuestion[]): {
 // Phase 2: orchestrate TDD subagents
 // ============================================================================
 
-function startPhase2(pi: ExtensionAPI, slug: string): void {
+function startPhase2(pi: ExtensionAPI, slug: string, manualAcceptance?: ManualAcceptance): void {
+	const handoff = manualAcceptance
+		? "\nmanual/ 只交接给用户，不派发、不重试。实现票若依赖 manual/，报告无效依赖，不派发受阻票。收尾后读取 manualAcceptance.tickets 列出的文件，汇总原始 P ID、待用户执行的检查和证据路径。用户确认前，标记这些覆盖未验证。"
+		: "";
 	pi.sendUserMessage(
-		`请读取 .scratch/${slug}/implementation/ 目录下的所有 ticket 文件。\n分析每个 ticket 的内容和依赖关系，按依赖顺序排列。\n\n对每个 ticket，使用 task 工具执行：\n  agent: "tdd"\n  name: ticket 的完整文件名（含 .md；retry 使用相同名称）\n  task: 包含 ticket 的完整内容和名称\n\n⚠️ 约束：\n- 每个 ticket 必须由一次独立的 task(agent="tdd") 调用执行\n- 绝不能将多个 ticket 合并到同一次 task 调用中\n- 必须等待每个 task 完成后，再开始下一个\n- 实现失败时按现有策略重新派发独立的 TDD task，保留相同票据 name；不要向失败的原 agent 发送实现续跑消息\n- 每次 TDD 结束（包含失败与 retry）后，宿主会在原会话启动后台 retro；无需等待 retro，也不要自行调用 retro 或等待其 agent\n- retro 失败不会影响 TDD；按依赖顺序继续执行下一票\n- 全部 TDD 及其 retry 结束后，必须调用 spec_to_code_finish 工具等待后台 retro 的成功或失败终态；只在队列结束时调用，不能在票与票之间调用\n- 收尾工具返回后，结合各次实现报告输出最终汇总：区分实现验收与复盘交付，列出失败、retry、未执行票据及文档路径；不因 retro 失败重跑实现`,
+		`请读取 .scratch/${slug}/implementation/ 目录下的所有 ticket 文件。\n分析每个 ticket 的内容和依赖关系，按依赖顺序排列。\n\n对每个 ticket，使用 task 工具执行：\n  agent: "tdd"\n  name: ticket 的完整文件名（含 .md；retry 使用相同名称）\n  task: 包含 ticket 的完整内容和名称\n\n⚠️ 约束：\n- 每个 ticket 必须由一次独立的 task(agent="tdd") 调用执行\n- 绝不能将多个 ticket 合并到同一次 task 调用中\n- 必须等待每个 task 完成后，再开始下一个\n- 实现失败时按现有策略重新派发独立的 TDD task，保留相同票据 name；不要向失败的原 agent 发送实现续跑消息\n- 每次 TDD 结束（包含失败与 retry）后，宿主会在原会话启动后台 retro；无需等待 retro，也不要自行调用 retro 或等待其 agent\n- retro 失败不会影响 TDD；按依赖顺序继续执行下一票\n- 全部 TDD 及其 retry 结束后，必须调用 spec_to_code_finish 工具等待后台 retro 的成功或失败终态；只在队列结束时调用，不能在票与票之间调用\n- 收尾工具返回后，结合各次实现报告输出最终汇总：区分实现验收与复盘交付，列出失败、retry、未执行票据及文档路径；不因 retro 失败重跑实现${handoff}`,
 		{ deliverAs: "followUp" },
 	);
 }
@@ -168,7 +171,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 
 	const z = pi.zod;
 	const session = createWorkflowSession();
-	let retroWorkflow: TddWorkFlow | undefined;
+	let serialPhase2: SerialPhase2 | undefined;
 	let phase2Starting = false;
 	let hyperMode = false;
 	let hyperGit: HyperGit | undefined;
@@ -188,7 +191,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 	);
 
 	pi.on("tool_call", async (event, ctx) => {
-		const workflow = retroWorkflow;
+		const workflow = serialPhase2?.workflow;
 		if (!workflow?.owns(ctx.sessionManager.getSessionId(), ctx.agent.id) || event.toolName !== "task") return;
 		try {
 			const ticket = tddTicket(event.input);
@@ -199,7 +202,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
-		const workflow = retroWorkflow;
+		const workflow = serialPhase2?.workflow;
 		if (!workflow?.owns(ctx.sessionManager.getSessionId(), ctx.agent.id) || event.toolName !== "task") return;
 		await workflow.settle(
 			event.toolCallId,
@@ -221,13 +224,14 @@ export default function specToCode(pi: ExtensionAPI): void {
 		parameters: z.object({}),
 		approval: "read",
 		async execute(_toolCallId, _params, signal, _onUpdate, ctx) {
-			const workflow = retroWorkflow;
-			if (!workflow?.owns(ctx.sessionManager.getSessionId(), ctx.agent.id)) {
+			const phase2 = serialPhase2;
+			if (!phase2?.workflow.owns(ctx.sessionManager.getSessionId(), ctx.agent.id)) {
 				return {
 					content: [{ type: "text" as const, text: "当前 session 没有待收尾的 Spec-to-Code Phase 2。" }],
 					isError: true,
 				};
 			}
+			const { workflow, manualAcceptance } = phase2;
 			const cancel = () => {
 				void workflow.cancel();
 			};
@@ -235,11 +239,16 @@ export default function specToCode(pi: ExtensionAPI): void {
 			try {
 				if (signal?.aborted) await workflow.cancel();
 				const summary = await workflow.finish();
-				if (retroWorkflow === workflow) {
+				if (serialPhase2 === phase2) {
 					progressHandle?.capture();
-					retroWorkflow = undefined;
+					serialPhase2 = undefined;
 				}
-				return { content: [{ type: "text" as const, text: summary }], details: { executions: workflow.records } };
+				return {
+					content: [{ type: "text" as const, text: manualAcceptance
+						? `${summary}\n${JSON.stringify({ manualAcceptance }, null, 2)}`
+						: summary }],
+					details: manualAcceptance ? { executions: workflow.records, manualAcceptance } : { executions: workflow.records },
+				};
 			} catch (error) {
 				return {
 					content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }],
@@ -253,7 +262,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 
 	// Event handlers have a short host timeout; long draining belongs in a tool execution.
 	pi.on("session_stop", (_event, ctx) => {
-		if (!retroWorkflow?.owns(ctx.sessionManager.getSessionId(), ctx.agent.id)) return;
+		if (!serialPhase2?.workflow.owns(ctx.sessionManager.getSessionId(), ctx.agent.id)) return;
 		return {
 			decision: "block" as const,
 			reason:
@@ -262,10 +271,10 @@ export default function specToCode(pi: ExtensionAPI): void {
 	});
 
 	const cancelWorkflow = async (_event: unknown, ctx: ExtensionContext) => {
-		const workflow = retroWorkflow;
+		const workflow = serialPhase2?.workflow;
 		if (!workflow?.owns(ctx.sessionManager.getSessionId(), ctx.agent.id)) return;
 		await workflow.cancel();
-		if (retroWorkflow === workflow) retroWorkflow = undefined;
+		if (serialPhase2?.workflow === workflow) serialPhase2 = undefined;
 	};
 	pi.on("session_before_switch", () => {
 		sessionGeneration++;
@@ -411,9 +420,9 @@ export default function specToCode(pi: ExtensionAPI): void {
 					display.attach(hyperWorkflow);
 					startHyperPhase2(pi, hyperWorkflow);
 				} else {
-					retroWorkflow = await createRetroWorkflow(pi, ctx, plan.slug);
-					display.attach(retroWorkflow);
-					startPhase2(pi, plan.slug);
+					serialPhase2 = await createRetroWorkflow(pi, ctx, plan.slug);
+					display.attach(serialPhase2.workflow);
+					startPhase2(pi, plan.slug, serialPhase2.manualAcceptance);
 				}
 			} catch (error) {
 				display.stop(true);
@@ -487,7 +496,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 						);
 						return;
 					}
-					if (session.isActive || retroWorkflow || phase2Starting || (hyperWorkflow && !hyperWorkflow.paused)) {
+					if (session.isActive || serialPhase2 || phase2Starting || (hyperWorkflow && !hyperWorkflow.paused)) {
 						ctx.ui.notify("当前工作流尚未暂停，不能恢复。", "error");
 						return;
 					}
@@ -535,7 +544,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 					}
 					return;
 				}
-				if (session.isActive || retroWorkflow || hyperWorkflow || phase2Starting) {
+				if (session.isActive || serialPhase2 || hyperWorkflow || phase2Starting) {
 					ctx.ui.notify("已有 Spec-to-Code / Hyper-Auto-Coding 工作流在运行，等待其结束后再启动。", "error");
 					return;
 				}
@@ -583,7 +592,7 @@ export default function specToCode(pi: ExtensionAPI): void {
 						pi,
 						"to-tickets",
 						`请分析以下spec，生成独立的 ticket 文件。\nspec 路径：${spec}\ncontract 路径：${contract}` +
-							(command.hyperMode ? `\n当前为 Hyper-Auto-Coding。本轮交付材料集中在协调仓 ${hyperGit!.root}。多仓交付时，在 .scratch/${slug}/repositories.json 发布本轮仓库清单，格式为 {"repositories":[{"id":"frontend","path":"."},{"id":"backend","path":"../backend"}]}，path 相对协调仓根目录或为绝对路径，必须包含协调仓，各仓使用用户已准备的本地集成分支。每票用 **Repositories:** 声明清单中的仓库 ID：开发票一个，跨仓联调／验收票列出参与仓库，并明确各仓检查分别通过的标准。跨仓交付必须有显式联调／验收票和依赖。单仓无需仓库清单。` : ""),
+							(command.hyperMode ? `\n当前为 Hyper-Auto-Coding。本轮交付材料集中在协调仓 ${hyperGit!.root}。多仓交付时，在 .scratch/${slug}/repositories.json 发布本轮仓库清单，格式为 {"repositories":[{"id":"frontend","path":"."},{"id":"backend","path":"../backend"}]}，path 相对协调仓根目录或为绝对路径，必须包含协调仓，各仓使用用户已准备的本地集成分支。每票用 **Repositories:** 声明清单中的仓库 ID：开发票一个，跨仓联调／验收票列出参与仓库，并明确各仓检查分别通过的标准。跨仓交付需明确联调／验收票和依赖。自动化联调和证据准备归 implementation/，已批准的人工验收归 manual/。单仓无需仓库清单。` : ""),
 					);
 					if (!success && display.isCurrent()) {
 						session.reset();
