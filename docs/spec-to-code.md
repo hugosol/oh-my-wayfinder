@@ -4,49 +4,16 @@
 
 `/spec-to-code` is this repository's automation extension for [Oh My Pi](https://github.com/can1357/oh-my-pi) (OMP): one command turns a prepared spec into implementation tickets and executes them with serial TDD subagents. It is optional and OMP-only — the Markdown skills work without it, and copying skills alone does not install it.
 
-What the fork changes, and where, is owned by the [upstream comparison blueprint](./upstream-differences.md). This page covers install, run, and how to read the results; the [extension source](#sources) is the authority.
+What the fork changes, and where, is owned by the [upstream comparison blueprint](./upstream-differences.md). This page covers running the command and reading its results; the [extension source](#sources) is the authority.
 
 ## Before you run
+
+Follow the [OMP extension installation guide](./omp-installation.md) first; one installation provides both commands.
 
 Both inputs live under `.scratch/<slug>/`:
 
 - `spec.md` — the prepared spec published by `/to-spec`.
 - `contract.md` — the approved contract written by `/to-contract`. Tickets are cut from it; without a contract, Phase 1 stops and asks for `/to-contract` first ([to-tickets skill](../skills/to-tickets/SKILL.md)).
-
-### Install
-
-Copy the following artifacts, keeping their relative layout. The same entry also registers the independent [parallel `/hyper-auto-coding` command](./hyper-auto-coding.md):
-
-```text
-<extension root>/
-  entry.ts              # shared extension entry; registers both commands
-  implementation-node/  # shared TDD execution records and retrospective lifecycle
-  integration-node/     # per-ticket merge, integration testing, and conflict continuation
-  spec-to-code/          # shared Phase 1 and configuration modules
-  hyper-auto-coding/     # parallel command modules, imported relatively by the entry
-  agents/
-    tdd.md               # blocking `tdd` task agent; autoloads the `tdd` skill, pins its own model
-```
-
-`implementation-node/tdd-execution.ts` exposes `TddWorkFlow`: TDD execution attempts are primary, with independent retrospectives as subsequent actions; TDD dispatch remains in the existing workflows. `integration-node/ticket-integration.ts` owns each ticket’s merge attempts, integration reports, and resumable integration session. `hyper-auto-coding/workflow.ts` schedules ticket work, integration, and report publication; any optional acceptance scope is carried by an ordinary ticket rather than a separate final-verification process. `agent-tools.ts` defines the main agent’s workflow tool.
-
-The progress helper and its tests live under `spec-to-code/` (`workflow-progress.ts` and `workflow-progress.test.ts`), not at the extension root. OMP directory discovery treats root-level TypeScript files as extension entries; internal modules and tests must remain in their subdirectories.
-
-When updating an existing installation, replace the previous layout and update any file-based extension configuration to `entry.ts`; load only one entry to avoid duplicate tool and command registration.
-
-The shipped `tdd.md` pins `deepseek/deepseek-flash:high` in its frontmatter; edit the installed copy if your model setup differs.
-
-Load the entry the usual OMP ways:
-
-- Auto-discovery: `<cwd>/.omp/extensions/` (project) or the agent dir's `extensions/` (`~/.omp/agent/extensions/` by default).
-- Configured: add the root to `extensions:` in `~/.omp/agent/config.yml` (user) or `<cwd>/.omp/config.yml` (project; `.omp/settings.json` works too), or start OMP with `omp -e <path>`.
-
-Keep `agents/tdd.md` where OMP discovers task agents: as the `agents/` sibling of a directory-style extension root (a `config.yml` entry or `omp -e <dir>`), or in `<cwd>/.omp/agents/` (project) / `~/.omp/agent/agents/` (user). A file-only entry has no `agents/` sibling to scan.
-
-### Dependencies
-
-- The `to-tickets` and `tdd` skills (this repository's reworked versions, installed by the overlay step in the [quick start](../README.md#quick-start)) and the `tdd` agent are required. The command checks for them before starting and reports exactly what is missing — nothing to confirm by hand.
-- Retros load the installed upstream `retro` and `writing-for-agents` skills unmodified. They are not part of the start-up check: if either is missing, that execution's retro is reported undelivered while TDD continues.
 
 ### Configuration (optional)
 

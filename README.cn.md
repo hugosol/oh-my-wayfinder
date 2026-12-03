@@ -157,7 +157,7 @@ flowchart TB
 
 **适用范围：** Wayfinder 的扩展暂停／发布／回溯循环目前针对本地 Markdown tracker，尚未接入 GitHub／GitLab tracker 配置。
 
-**OMP 用户：** 按 [spec-to-code 使用指南](docs/spec-to-code.cn.md)安装并运行可选扩展。仅复制 skills 不会安装 `/spec-to-code`。
+**OMP 用户：** 按 [OMP 扩展安装指南](docs/omp-installation.cn.md)安装可选扩展，一次安装即可使用 `/spec-to-code` 和 `/hyper-auto-coding`。仅复制 skills 不会安装这两个命令。
 
 ## 场景依赖技能集合
 
@@ -171,7 +171,8 @@ flowchart TB
 | 审计测试并给出建议，不自动修改（仅用户主动调用 `/test-audit`） | [Test Audit](skills/test-audit/SKILL.md) |
 | 测量测试瓶颈并实施保持契约的优化（仅用户主动调用 `/test-optimize`） | [Test Optimize](skills/test-optimize/SKILL.md) |
 | 理解本仓库改了什么、改动在哪里 | [上游对比蓝图](docs/upstream-differences.cn.md) |
-| 安装、配置和使用串行 OMP 自动化 | [Spec-to-code 使用指南](docs/spec-to-code.cn.md) |
+| 安装两个命令共用的 OMP 扩展 | [OMP 扩展安装指南](docs/omp-installation.cn.md) |
+| 配置和使用串行 OMP 自动化 | [Spec-to-code 使用指南](docs/spec-to-code.cn.md) |
 | 在本地集成分支上并行开发 | [Hyper-auto-coding 使用指南](docs/hyper-auto-coding.cn.md) |
 | 修改 mapping、构建技能或同步上游 | [维护指南](docs/maintenance.cn.md) |
 

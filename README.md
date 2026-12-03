@@ -157,7 +157,7 @@ No agent modifications or custom installer are required for the skills: install 
 
 **Scope:** Wayfinder's extended pause/publication/backtrace loop currently targets the local Markdown tracker, not the GitHub/GitLab tracker setups.
 
-**OMP users:** install and run the optional extension using the [spec-to-code guide](docs/spec-to-code.md). Copying skills alone does not install `/spec-to-code`.
+**OMP users:** follow the [OMP extension installation guide](docs/omp-installation.md) to install the optional extension once for both `/spec-to-code` and `/hyper-auto-coding`. Copying skills alone does not install either command.
 
 ## Scenario dependency collections
 
@@ -171,7 +171,8 @@ The two Suite-specific collections, `dependent-skills/codebase-exploration/` and
 | Audit tests without automatically changing them (invoke `/test-audit` explicitly) | [Test Audit](skills/test-audit/SKILL.md) |
 | Measure test bottlenecks and implement contract-preserving optimizations (invoke `/test-optimize` explicitly) | [Test Optimize](skills/test-optimize/SKILL.md) |
 | Understand what this fork changes and where | [Upstream comparison blueprint](docs/upstream-differences.md) |
-| Install, configure, and run serial OMP automation | [Spec-to-code guide](docs/spec-to-code.md) |
+| Install the shared OMP extension for both commands | [OMP extension installation guide](docs/omp-installation.md) |
+| Configure and run serial OMP automation | [Spec-to-code guide](docs/spec-to-code.md) |
 | Develop concurrently on a local integration branch | [Hyper-auto-coding guide](docs/hyper-auto-coding.md) |
 | Edit mappings, build skills, or update upstream | [Maintenance guide](docs/maintenance.md) |
 

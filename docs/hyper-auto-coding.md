@@ -4,11 +4,9 @@
 
 `/hyper-auto-coding <slug>` is an OMP-only command that starts the workflow. `/hyper-auto-coding pause` and `/hyper-auto-coding resume` are the only controls that suspend and continue it; see [Pausing and resuming](#pausing-and-resuming). It reuses `/spec-to-code` Phase 1 unchanged, implements tickets concurrently in per-ticket branches/worktrees, and tests and repairs integrations asynchronously. Only short Git operations in the shared integration checkout are serialized. The old command remains serial and does not orchestrate worktrees.
 
-## Install and prepare
+## Before you run
 
-Follow the [extension install guide](./spec-to-code.md#install) using the same `extensions/entry.ts` entry, and copy `implementation-node/`, `integration-node/`, `spec-to-code/`, `hyper-auto-coding/`, and `agents/` together. This entry registers both commands; do not load it twice.
-
-Required: this repository's `to-tickets` and `tdd` skills, plus the blocking `tdd` agent; `code-review` is no longer required. Retros use the installed upstream `retro` and `writing-for-agents` unchanged; missing either reports an undelivered retro without changing implementation outcomes. Implementations use the installed TDD agent's model; helpers use the host task agent's model settings.
+Follow the [OMP extension installation guide](./omp-installation.md) first. If `/spec-to-code` is already installed, no additional installation is needed.
 
 Before starting:
 

@@ -4,11 +4,9 @@
 
 `/hyper-auto-coding <slug>` 是 OMP 专用启动命令；`/hyper-auto-coding pause` 与 `/hyper-auto-coding resume` 是唯一可以挂起和继续工作流的控制方式，见[暂停与恢复](#暂停与恢复)。它原样复用 `/spec-to-code` Phase 1；Phase 2 在每票 branch/worktree 中并行实现，随后异步测试与修复，仅共享集成工作区中的短暂 Git 操作串行。旧命令仍然串行，不编排 Git worktree。
 
-## 安装与准备
+## 运行前准备
 
-按[扩展安装指南](./spec-to-code.cn.md#安装)安装同一个 `extensions/entry.ts` 入口，并同时复制 `implementation-node/`、`integration-node/`、`spec-to-code/`、`hyper-auto-coding/` 和 `agents/`。这个入口注册两个命令，不要重复加载。
-
-所需 skills：本仓库的 `to-tickets`、`tdd`，以及 blocking 的 `tdd` agent；不再要求 `code-review`。`retro` 和 `writing-for-agents` 沿用已安装的上游版本，缺少时只报告对应复盘未交付。实现使用安装后的 TDD agent 模型，辅助工作使用宿主 task agent 的模型设置。
+先按 [OMP 扩展安装指南](./omp-installation.cn.md)完成安装；若已安装 `/spec-to-code`，无需重复安装。
 
 开始前，用户必须：
 
