@@ -4,49 +4,16 @@
 
 `/spec-to-code` 是本仓库为 [Oh My Pi](https://github.com/can1357/oh-my-pi)（OMP）提供的自动化扩展：一条命令把准备好的 spec 切成实现票，并用串行 TDD 子代理逐票执行。它是可选项，且仅支持 OMP——通用 Markdown skills 不依赖它，只复制 skills 也不会安装它。
 
-fork 改动的内容与位置由[上游对比蓝图](./upstream-differences.cn.md)维护；本页负责安装、运行与结果解读，具体行为以[扩展源码](#源码索引)为准。
+fork 改动的内容与位置由[上游对比蓝图](./upstream-differences.cn.md)维护；本页负责运行与结果解读，具体行为以[扩展源码](#源码索引)为准。
 
 ## 运行前准备
+
+先按 [OMP 扩展安装指南](./omp-installation.cn.md)完成安装；安装一次即可使用两个命令。
 
 两个输入都位于 `.scratch/<slug>/`：
 
 - `spec.md`——由 `/to-spec` 发布的 spec。
 - `contract.md`——由 `/to-contract` 写出的已批准契约。切票以契约为输入；没有契约时 Phase 1 会停下并要求先运行 `/to-contract`（[to-tickets skill](../skills/to-tickets/SKILL.md)）。
-
-### 安装
-
-从本仓库复制以下产物，保持相对布局；同一入口还注册独立的[并行命令 `/hyper-auto-coding`](./hyper-auto-coding.cn.md)：
-
-```text
-<extension root>/
-  entry.ts              # 共享扩展入口，注册两个命令
-  implementation-node/  # 共用 TDD 执行记录与 retro 生命周期
-  integration-node/     # 单票合并、集成测试与冲突续跑
-  spec-to-code/          # 共用 Phase 1 与配置模块
-  hyper-auto-coding/     # 并行命令配套模块，入口以相对路径导入
-  agents/
-    tdd.md               # blocking 的 `tdd` task agent，自动加载 `tdd` skill，自带模型声明
-```
-
-`implementation-node/tdd-execution.ts` 的主体是 `TddWorkFlow`：以 TDD 执行尝试为主，独立 retro 是后续附加动作；TDD 派发仍由现有工作流负责。`integration-node/ticket-integration.ts` 拥有每票合并尝试、集成报告及可续跑集成会话的状态。`hyper-auto-coding/workflow.ts` 负责 ticket 调度、集成与报告发布；可选的验收范围由普通 ticket 承载，不再有独立最终验证流程。`agent-tools.ts` 定义供主代理调用的工作流工具。
-
-进度辅助模块及其测试位于 `spec-to-code/` 下（`workflow-progress.ts` 和 `workflow-progress.test.ts`），不放在扩展根目录。OMP 按目录发现扩展时会把根目录的 TypeScript 文件当作扩展入口；内部模块与测试必须保留在子目录中。
-
-更新已有安装时，替换原有布局，并将按文件配置的扩展入口改为 `entry.ts`；只加载一个入口，避免重复注册工具和命令。
-
-自带的 `tdd.md` 在 frontmatter 中固定了 `deepseek/deepseek-flash:high`；模型配置不同时，请修改安装后的副本。
-
-按 OMP 的常规方式加载入口：
-
-- 自动发现：`<cwd>/.omp/extensions/`（项目）或 agent 目录下的 `extensions/`（默认 `~/.omp/agent/extensions/`）。
-- 显式配置：把根目录加入 `~/.omp/agent/config.yml`（用户）或 `<cwd>/.omp/config.yml`（项目；`.omp/settings.json` 亦可）的 `extensions:`，或以 `omp -e <path>` 启动。
-
-`agents/tdd.md` 需要放在 OMP 能发现 task agent 的位置：作为**目录形式**扩展根的 `agents/` 兄弟目录（`config.yml` 条目或 `omp -e <dir>`），或放入 `<cwd>/.omp/agents/`（项目）／`~/.omp/agent/agents/`（用户）。只以文件形式加载入口时，没有可扫描的 `agents/` 兄弟目录。
-
-### 依赖
-
-- 需要 `to-tickets` 与 `tdd` 两个 skill（本仓库的改造版，随[快速开始](../README.cn.md)中的覆盖步骤安装）以及 `tdd` agent。命令启动前自动检查，缺什么就报什么，无需人工确认。
-- 复盘加载已安装、未修改的上游 `retro` 与 `writing-for-agents` skill；两者不在启动检查范围内：缺任一个时，该次执行的复盘报告为未交付，TDD 继续执行。
 
 ### 配置（可选）
 
